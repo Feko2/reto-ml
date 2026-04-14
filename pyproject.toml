@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "npfc-reto-ml"
+version = "0.1.0"
+description = "NPFC teaser dataset helpers for multimodal temporal analysis"
+requires-python = ">=3.9"
+dependencies = [
+  "pandas>=2.0",
+  "numpy>=1.24",
+  "openpyxl>=3.1",
+  "matplotlib>=3.8",
+  "seaborn>=0.13",
+  "plotly>=5.18",
+  "scipy>=1.11",
+  "scikit-learn>=1.3",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
