@@ -1,11 +1,26 @@
+# Python environments (never commit)
 .venv/
+venv/
+ENV/
+env/
+.python-version
+
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 *.egg-info/
+.eggs/
 dist/
 build/
+*.egg
+
 .DS_Store
 .ipynb_checkpoints/
+
+# Editors / OS (keep .vscode/ committable for interpreter hints)
+.idea/
+*.swp
+*~
