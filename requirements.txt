@@ -1,4 +1,4 @@
-# Editable package + analysis stack (install: pip install -r requirements.txt && pip install -e .)
+# Runtime (mirrors pyproject.toml)
 pandas>=2.0
 numpy>=1.24
 openpyxl>=3.1
@@ -7,5 +7,7 @@ seaborn>=0.13
 plotly>=5.18
 scipy>=1.11
 scikit-learn>=1.3
-jupyterlab>=4.0
+
+# Notebooks
 ipykernel>=6.0
+jupyterlab>=4.0
