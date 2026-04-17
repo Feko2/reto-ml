@@ -122,7 +122,13 @@ seconds) where Pearson *r* between the two z-scored series is largest — that s
 *best* lag. The summaries below are *not* “most subjects share the same best lag”; they are
 the fraction of subjects whose **individual** argmax falls in a lag bin (e.g. any >0 s,
 Dawson’s +2–+3 s window, or a broader +1–+5 s window). Check `value_counts` to see whether
-positives cluster near +2/+3 or scatter across +1…+10."""),
+positives cluster near +2/+3 or scatter across +1…+10.
+
+**Lag segments.** Each subject is placed in one *exclusive* lag bin per channel (negative,
+zero, Dawson +2–+3 s, or other positive on the ±`MAX_LAG` grid). We cross-tabulate facial vs
+Alpha segments and fit a small **k-means** on (facial best lag, Alpha best lag) for subjects
+with both lags — a data-driven grouping in the 2D lag plane, not the same as the hand-defined
+bins."""),
     ("code", """MAX_LAG = 10
 
 profiles_eda_face = lag_profiles_per_subject(task61, x_col='facial_nonneutral_z', y_col='EDA_z', max_lag=MAX_LAG)
@@ -164,6 +170,83 @@ print('\\nBest-lag counts (s) — EDA vs facial:')
 print(sum_face['argmax_lag_s'].value_counts().sort_index())
 print('\\nBest-lag counts (s) — EDA vs Alpha:')
 print(sum_alpha['argmax_lag_s'].value_counts().sort_index())
+
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+
+def lag_segment_exclusive(lag, max_lag=10):
+    # One exclusive bin per subject per channel (integer lag grid).
+    if pd.isna(lag) or not np.isfinite(lag):
+        return pd.NA
+    lag_i = int(round(float(lag)))
+    if lag_i < 0:
+        return 'negative'
+    if lag_i == 0:
+        return 'zero'
+    if 2 <= lag_i <= 3:
+        return 'Dawson_+2_3s'
+    if 1 <= lag_i <= max_lag:
+        return 'positive_other'
+    return 'outside_grid'
+
+
+SEG_ORDER = ['negative', 'zero', 'Dawson_+2_3s', 'positive_other', 'outside_grid']
+
+lag_wide = (
+    sum_face[['Subject_ID', 'argmax_lag_s']]
+    .rename(columns={'argmax_lag_s': 'lag_face'})
+    .merge(
+        sum_alpha[['Subject_ID', 'argmax_lag_s']].rename(columns={'argmax_lag_s': 'lag_alpha'}),
+        on='Subject_ID',
+        how='outer',
+    )
+)
+lag_wide['seg_face'] = lag_wide['lag_face'].apply(lag_segment_exclusive)
+lag_wide['seg_alpha'] = lag_wide['lag_alpha'].apply(lag_segment_exclusive)
+
+print('\\n--- Exclusive lag segments (per channel) ---')
+for col, title in [('seg_face', 'EDA vs facial'), ('seg_alpha', 'EDA vs Alpha')]:
+    print(f'\\n{title}')
+    vc = lag_wide[col].value_counts(dropna=False)
+    for lab in SEG_ORDER:
+        if lab in vc.index:
+            print(f'  {lab}: {int(vc[lab])}')
+    miss = lag_wide[col].isna().sum()
+    if miss:
+        print(f'  <missing lag>: {int(miss)}')
+
+print('\\nCross-tab: facial segment (rows) vs Alpha segment (cols)')
+print(pd.crosstab(lag_wide['seg_face'], lag_wide['seg_alpha'], dropna=False))
+
+both = lag_wide['lag_face'].notna() & lag_wide['lag_alpha'].notna()
+n_both = int(both.sum())
+print(f'\\n--- k-means on (lag_face, lag_alpha) — n with both lags: {n_both} ---')
+if n_both >= 6:
+    k_clust = 4 if n_both >= 16 else 3 if n_both >= 9 else 2
+    X = lag_wide.loc[both, ['lag_face', 'lag_alpha']].to_numpy(dtype=float)
+    scaler = StandardScaler()
+    Xs = scaler.fit_transform(X)
+    km = KMeans(n_clusters=k_clust, random_state=42, n_init=10)
+    labels = km.fit_predict(Xs)
+    lag_wide['kmeans_cluster'] = np.nan
+    lag_wide.loc[both, 'kmeans_cluster'] = labels
+    centers = scaler.inverse_transform(km.cluster_centers_)
+    print(f'k={k_clust} (scaled features; centers below are mean lags in seconds)')
+    for j in range(k_clust):
+        mask_c = both & (lag_wide['kmeans_cluster'] == j)
+        n_j = int(mask_c.sum())
+        lf = lag_wide.loc[mask_c, 'lag_face']
+        la = lag_wide.loc[mask_c, 'lag_alpha']
+        print(
+            f'  cluster {j}: n={n_j}, centroid (face, alpha)=({centers[j, 0]:+.1f}, {centers[j, 1]:+.1f}) s, '
+            f'subject means=({lf.mean():+.1f}, {la.mean():+.1f})'
+        )
+    show = lag_wide.loc[both, ['Subject_ID', 'lag_face', 'lag_alpha', 'seg_face', 'seg_alpha', 'kmeans_cluster']]
+    print('\\nPer-subject (both lags):')
+    print(show.sort_values(['kmeans_cluster', 'Subject_ID']).to_string(index=False))
+else:
+    print('Too few subjects with both lags for k-means.')
 """),
     ("md", """## 4. Aggregation-scale sensitivity
 
