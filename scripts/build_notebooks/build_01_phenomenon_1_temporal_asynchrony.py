@@ -115,7 +115,14 @@ Two pairs, each at ±10 s around the onset of the emotional video (the pad we ke
 Positive lag in our convention means *the second channel lags the first*. Dawson et al.
 predict EDA lags the cortical / facial response ⇒ we expect the peak at **positive** lags
 when `x = facial` or `x = Alpha` and `y = EDA`, or equivalently at **negative** lags when
-`x = EDA`. We orient the computation with EDA as `y` to read the sign directly."""),
+`x = EDA`. We orient the computation with EDA as `y` to read the sign directly.
+
+**How to read the cohort percentages.** For each subject we take the lag (within ±`MAX_LAG`
+seconds) where Pearson *r* between the two z-scored series is largest — that subject’s
+*best* lag. The summaries below are *not* “most subjects share the same best lag”; they are
+the fraction of subjects whose **individual** argmax falls in a lag bin (e.g. any >0 s,
+Dawson’s +2–+3 s window, or a broader +1–+5 s window). Check `value_counts` to see whether
+positives cluster near +2/+3 or scatter across +1…+10."""),
     ("code", """MAX_LAG = 10
 
 profiles_eda_face = lag_profiles_per_subject(task61, x_col='facial_nonneutral_z', y_col='EDA_z', max_lag=MAX_LAG)
@@ -133,9 +140,30 @@ def pct_positive(s):
     s = s.dropna()
     return float((s > 0).mean()) if len(s) else float('nan')
 
-print('\\nFraction of subjects with predicted (positive) EDA delay:')
-print(f"  vs facial   : {pct_positive(sum_face['argmax_lag_s']):.2%}")
-print(f"  vs Alpha    : {pct_positive(sum_alpha['argmax_lag_s']):.2%}")
+
+def pct_in_window(s, lo, hi):
+    s = s.dropna()
+    if len(s) == 0:
+        return float('nan')
+    return float(((s >= lo) & (s <= hi)).mean())
+
+
+for name, summary in [
+    ('EDA vs facial', sum_face),
+    ('EDA vs Alpha', sum_alpha),
+]:
+    lags = summary['argmax_lag_s']
+    print(f'\\n{name} — fraction of subjects by best-lag window (n={lags.notna().sum()}):')
+    print(f'  Any positive lag (>0 s):        {pct_positive(lags):.2%}')
+    print(f'  Dawson narrow window (+2–3 s):  {pct_in_window(lags, 2, 3):.2%}')
+    print(f'  Plausible window (+1–5 s):      {pct_in_window(lags, 1, 5):.2%}')
+    print(f'  Zero lag (=0 s):                  {pct_in_window(lags, 0, 0):.2%}')
+    print(f'  Negative lag (<0 s):            {pct_in_window(lags, -MAX_LAG, -1):.2%}')
+
+print('\\nBest-lag counts (s) — EDA vs facial:')
+print(sum_face['argmax_lag_s'].value_counts().sort_index())
+print('\\nBest-lag counts (s) — EDA vs Alpha:')
+print(sum_alpha['argmax_lag_s'].value_counts().sort_index())
 """),
     ("md", """## 4. Aggregation-scale sensitivity
 
@@ -295,9 +323,10 @@ Reading the panels together:
 
 - **Panel A** shows that even in three subjects with complete sensor coverage, EDA rises
   later than frontal Alpha or facial non-neutral after the emotional video starts.
-- **Panel B** confirms the pattern is *systematic* across the cohort: the per-subject argmax
-  lags tend to be positive when EDA is regressed on facial or cortical channels, and the
-  cohort-mean lag profile peaks in the positive-lag range.
+- **Panel B** shows where each subject’s *individual* correlation peak falls on the lag axis
+  (histogram) and the cohort-mean lag profile. A subgroup shows positive best lags; the
+  printed tables distinguish “any positive lag” from Dawson’s +2–+3 s window and a broader
+  +1–+5 s band so we can see whether positives cluster near the theory or scatter across +1…+10.
 - **Panel C** shows that aggregating EDA and facial happiness to task-level means produces
   correlations that (often) flip sign or change magnitude compared to frame-level — which is
   exactly what Dawson et al.'s latency prediction implies when you smear a delayed pulse
