@@ -44,16 +44,39 @@ np.random.seed(42)
 set_npfc_style()
 """),
     ("md", """## 1. Load and basic shape"""),
-    ("code", """df = load_full_database()
+    ("code", """from IPython.display import display
+from npfc.paths import DEFAULT_FULL_CSV_PATH
+
+df = load_full_database()
 print(f"rows: {len(df):,}  subjects: {df['Subject_ID'].nunique()}  columns: {df.shape[1]}")
 print(f"test duration (s) per subject: min={df.groupby('Subject_ID')['Test_Time'].max().min():.0f}"
       f"  max={df.groupby('Subject_ID')['Test_Time'].max().max():.0f}"
       f"  median={df.groupby('Subject_ID')['Test_Time'].max().median():.0f}")
-df.head(3)
+
+_time_cols = ['Subject_ID', 'Timestamp', 'Test_Time', 'Task_Time', 'Frame', 'Task_Frame']
+raw = pd.read_csv(DEFAULT_FULL_CSV_PATH, usecols=_time_cols)
+sid_hms = 'IFE-EC-NPFC-T003-00'
+sid_mmss = 'IFE-EC-NPFC-T003-12'
+
+print()
+print("Raw CSV — `Timestamp` repeats for many rows while `Test_Time` advances; `Test_Time` / "
+      "`Task_Time` are strings with mixed width (`HH:MM:SS` vs `MM:SS`).")
+print(f"{sid_hms} (full clock strings):")
+display(raw.loc[raw['Subject_ID'] == sid_hms, _time_cols].head(5))
+print(f"{sid_mmss} (short `MM:SS` strings for the same per-second clock):")
+display(raw.loc[raw['Subject_ID'] == sid_mmss, _time_cols].head(5))
+
+print()
+print("After load_full_database — `Timestamp` → datetime, `Test_Time` / `Task_Time` → float "
+      "seconds; `Frame` / `Task_Frame` still count frames (~30 Hz).")
+display(df.loc[df['Subject_ID'] == sid_hms, _time_cols].head(5))
+display(df.loc[df['Subject_ID'] == sid_mmss, _time_cols].head(5))
 """),
-    ("md", """**Time-format sanity check.** The CSV ships a mixed convention — some subjects use
-`HH:MM:SS`, others `MM:SS`. `load_full_database` normalises both to float seconds. Here we
-confirm every subject has non-empty, 1-based, roughly-1-Hz timing."""),
+    ("md", """**Time-format sanity check.** The CSV stacks three conventions: a coarse session
+`Timestamp` that does not tick once per row, per-sample `Test_Time` / `Task_Time` strings that
+mix `HH:MM:SS` and `MM:SS` across subjects, and frame indices at ~30 Hz. `load_full_database`
+unifies the string clocks to float seconds and parses `Timestamp` to datetimes. Below we
+confirm every subject has non-empty, 1-based, roughly-1-Hz timing after that step."""),
     ("code", """aln = check_1hz_alignment(df)
 print(f"min frac_in_tol across subjects: {aln['frac_in_tol'].min():.3f}"
       f"  (fraction of inter-sample intervals within 0.1s of 1s)")
@@ -221,8 +244,9 @@ plt.show()
 - **41 subjects, 1 canonical sequence, 22 tasks, 1 Hz alignment.** No missing cells in the
   row-count grid, so every phenomenon analysis can access every canonical task per subject.
 - **Time parsing gotcha.** ~29 of 41 subjects store `Test_Time` as `MM:SS` instead of
-  `HH:MM:SS`. `npfc.load.load_full_database` handles both; downstream notebooks should always
-  go through it and never `pd.read_csv` the file directly.
+  `HH:MM:SS`, and `Timestamp` is not row-aligned with those clocks. `npfc.load.load_full_database`
+  handles the string formats; timing-dependent analysis should always use the loaded frame, not
+  ad-hoc parsing of the raw CSV.
 - **Face detection coverage is heterogeneous** — phenomena using facial algorithms (F2, F4,
   F5) must filter on `Face_Detection == 1` per frame and report n per subject.
 - **Headband coverage is generally higher than face coverage**, so EEG-based analyses
