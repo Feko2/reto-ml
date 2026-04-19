@@ -175,8 +175,7 @@ for t in CANONICAL_TASK_SEQUENCE:
     kind = task_kind_of(t)
     ax.barh(0, dur, left=x, height=0.7, color=kind_palette[kind],
             edgecolor='white', linewidth=0.6)
-    label = task_label_of(t)
-    ax.text(x + dur / 2, 0, f"{t}\\n{label}", ha='center', va='center', fontsize=6.5, color='0.1')
+    ax.text(x + dur / 2, 0, str(t), ha='center', va='center', fontsize=6.5, color='0.1')
     x += dur
 
 ax.set_xlim(0, x)
@@ -212,6 +211,48 @@ ax.set_yticklabels(counts.index, fontsize=6)
 ax.set_title('Samples per (subject, canonical task) — all cells non-empty')
 cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
 cb.set_label('rows (≈ seconds)')
+plt.show()
+"""),
+    ("md", """### Mean time per canonical task
+
+The heatmap above counts **1 Hz rows** per *(subject, task)*. Averaging those counts across
+the 41 subjects gives the cohort **mean duration** (≈ seconds) for each canonical task — a
+single interpretable number per block."""),
+    ("code", """mean_rows = (
+    df.groupby(['Subject_ID', 'Task_Num'])
+    .size()
+    .groupby('Task_Num')
+    .mean()
+    .reindex(CANONICAL_TASK_SEQUENCE)
+)
+std_rows = (
+    df.groupby(['Subject_ID', 'Task_Num'])
+    .size()
+    .groupby('Task_Num')
+    .std()
+    .reindex(CANONICAL_TASK_SEQUENCE)
+)
+
+mean_time_tbl = pd.DataFrame({
+    'Task_Num': mean_rows.index,
+    'label': [task_label_of(t) for t in mean_rows.index],
+    'mean_s': mean_rows.values.round(2),
+    'std_s': std_rows.values.round(2),
+})
+mean_time_tbl = mean_time_tbl.rename(columns={'mean_s': 'mean rows (≈ s)', 'std_s': 'std across subjects'})
+
+display(mean_time_tbl)
+
+fig, ax = plt.subplots(figsize=(10, 6.5))
+y = np.arange(len(mean_rows))
+ax.barh(y, mean_rows.to_numpy(), xerr=std_rows.to_numpy(), color='#2f6690',
+        edgecolor='white', linewidth=0.5, capsize=2, alpha=0.9, error_kw={'linewidth': 0.8})
+ax.set_yticks(y)
+ax.set_yticklabels([f"{t} — {task_label_of(t)}" for t in mean_rows.index], fontsize=8)
+ax.invert_yaxis()
+ax.set_xlabel('mean rows per subject (≈ seconds at 1 Hz); error bars = ±1 std across subjects')
+ax.set_title('Mean protocol duration per canonical task')
+plt.tight_layout()
 plt.show()
 """),
     ("md", """## 6. Task coverage by kind (headband / face detection)
