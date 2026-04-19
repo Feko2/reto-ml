@@ -213,7 +213,7 @@ cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
 cb.set_label('rows (≈ seconds)')
 plt.show()
 """),
-    ("md", """### Mean time per canonical task
+    ("md", """## 5.1 Mean time per canonical task
 
 The heatmap above counts **1 Hz rows** per *(subject, task)*. Averaging those counts across
 the 41 subjects gives the cohort **mean duration** (≈ seconds) for each canonical task — a
