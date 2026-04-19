@@ -89,7 +89,8 @@ aln.describe()[['n_rows', 'median_step_s', 'max_step_s', 'frac_in_tol']]
 print(f"n subjects with metadata: {len(meta)}")
 meta.describe(include='all').T.head(20)
 """),
-    ("code", """fig, axes = plt.subplots(1, 3, figsize=(11, 3))
+    ("code", """meta = subject_metadata(df)
+fig, axes = plt.subplots(1, 3, figsize=(11, 3))
 meta['Age'].plot(kind='hist', bins=12, ax=axes[0], color='#2b6cb0', edgecolor='white')
 axes[0].set_title('Age')
 axes[0].set_xlabel('years')
