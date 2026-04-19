@@ -48,7 +48,6 @@ from npfc.preprocessing import (
 from npfc.metrics import (
     lagged_xcorr,
     lag_profiles_per_subject,
-    summarise_lag_profiles,
 )
 
 np.random.seed(42)
@@ -104,149 +103,101 @@ clean = qa.loc[
 exemplars = clean['Subject_ID'].tolist()
 print('Chosen exemplars:', exemplars)
 """),
-    ("md", """## 3. Compute per-subject lag profiles
+    ("md", """## 3. Lag profiles — does a **cohort-level** Dawson lag show up?
 
-Two pairs, each at ±10 s around the onset of the emotional video (the pad we kept in
-`task_windows`):
+We still compute lagged Pearson *r* at each integer lag (±`MAX_LAG` s, 1 Hz) for two pairs
+on task `6.1` (padded window): **EDA vs facial_nonneutral** and **EDA vs frontal Alpha**,
+with EDA as `y` so **positive lag ⇒ EDA trails** the other channel.
 
-- EDA ↔ facial_nonneutral
-- EDA ↔ Alpha_frontal
+Dawson et al. predict a **consistent** delay of roughly **+2–+3 s** for EDA relative to facial /
+cortical activity — a *hypothesis about where coupling is strongest*, not about whether each
+subject’s *individual* argmax lands in that bin (which is noisy and splits the cohort).
 
-Positive lag in our convention means *the second channel lags the first*. Dawson et al.
-predict EDA lags the cortical / facial response ⇒ we expect the peak at **positive** lags
-when `x = facial` or `x = Alpha` and `y = EDA`, or equivalently at **negative** lags when
-`x = EDA`. We orient the computation with EDA as `y` to read the sign directly.
+Here we only ask:
 
-**How to read the cohort percentages.** For each subject we take the lag (within ±`MAX_LAG`
-seconds) where Pearson *r* between the two z-scored series is largest — that subject’s
-*best* lag. The summaries below are *not* “most subjects share the same best lag”; they are
-the fraction of subjects whose **individual** argmax falls in a lag bin (e.g. any >0 s,
-Dawson’s +2–+3 s window, or a broader +1–+5 s window). Check `value_counts` to see whether
-positives cluster near +2/+3 or scatter across +1…+10.
+1. Does the **mean lag profile** (average *r* across subjects at each lag) peak near +2–+3 s?
+2. **Paired across subjects**, is mean *r* at lags +2 and +3 higher than *r* at lag 0 (simultaneous)?
 
-**Lag segments.** Each subject is placed in one *exclusive* lag bin per channel (negative,
-zero, Dawson +2–+3 s, or other positive on the ±`MAX_LAG` grid). We cross-tabulate facial vs
-Alpha segments and fit a small **k-means** on (facial best lag, Alpha best lag) for subjects
-with both lags — a data-driven grouping in the 2D lag plane, not the same as the hand-defined
-bins."""),
-    ("code", """MAX_LAG = 10
+The plot shows cohort mean ± 95% CI with the Dawson window shaded."""),
+    ("code", """from scipy.stats import wilcoxon
+
+MAX_LAG = 10
+DAWSON_LO, DAWSON_HI = 2, 3  # seconds (1 Hz → lag in seconds)
 
 profiles_eda_face = lag_profiles_per_subject(task61, x_col='facial_nonneutral_z', y_col='EDA_z', max_lag=MAX_LAG)
 profiles_eda_alpha = lag_profiles_per_subject(task61, x_col='Alpha_frontal_z',    y_col='EDA_z', max_lag=MAX_LAG)
 
-sum_face = summarise_lag_profiles(profiles_eda_face)
-sum_alpha = summarise_lag_profiles(profiles_eda_alpha)
-
-print('EDA ↔ facial_nonneutral (positive lag ⇒ EDA trails facial):')
-print(sum_face['argmax_lag_s'].describe().round(2))
-print('\\nEDA ↔ Alpha_frontal (positive lag ⇒ EDA trails frontal alpha):')
-print(sum_alpha['argmax_lag_s'].describe().round(2))
-
-def pct_positive(s):
-    s = s.dropna()
-    return float((s > 0).mean()) if len(s) else float('nan')
+lags_s = profiles_eda_face[0].lags.astype(float)
 
 
-def pct_in_window(s, lo, hi):
-    s = s.dropna()
-    if len(s) == 0:
-        return float('nan')
-    return float(((s >= lo) & (s <= hi)).mean())
+def stack_profiles(profiles):
+    return np.vstack([p.values for p in profiles])
 
 
-for name, summary in [
-    ('EDA vs facial', sum_face),
-    ('EDA vs Alpha', sum_alpha),
+def cohort_mean_se(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    mu = np.nanmean(mat, axis=0)
+    n = np.sum(~np.isnan(mat), axis=0).clip(min=1)
+    se = np.nanstd(mat, axis=0) / np.sqrt(n)
+    return mu, se
+
+
+def col_at_lag(mat: np.ndarray, lag: int) -> np.ndarray:
+    j = int(np.flatnonzero(lags_s == float(lag))[0])
+    return mat[:, j]
+
+
+def dawson_sync_pair(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    # Per subject: mean r at +2,+3 vs r at lag 0.
+    daw = np.nanmean(np.c_[col_at_lag(mat, 2), col_at_lag(mat, 3)], axis=1)
+    sync = col_at_lag(mat, 0)
+    return sync, daw
+
+
+def report_dawson(name: str, mat: np.ndarray) -> None:
+    mu, se = cohort_mean_se(mat)
+    peak_lag = float(lags_s[int(np.nanargmax(mu))])
+    j0 = int(np.flatnonzero(lags_s == 0.0)[0])
+    jd = [int(np.flatnonzero(lags_s == float(L))[0]) for L in range(DAWSON_LO, DAWSON_HI + 1)]
+    r0_cohort = float(np.nanmean(mu[j0]))
+    r_daw_cohort = float(np.nanmean(mu[jd]))
+    sync, daw = dawson_sync_pair(mat)
+    m = np.isfinite(sync) & np.isfinite(daw)
+    n = int(m.sum())
+    frac_win = float((daw[m] > sync[m]).mean()) if n else float('nan')
+    print(f'\\n{name} (n subjects with finite r at 0 and +2/+3: {n})')
+    print(f'  Cohort-mean curve: peak at lag {peak_lag:+.0f} s; mean r(0)={r0_cohort:+.3f}; mean r(+2,+3)={r_daw_cohort:+.3f}')
+    print(f'  Subjects with mean r(+2,+3) > r(0): {frac_win:.1%}')
+    if n >= 8:
+        diff = daw[m] - sync[m]
+        res = wilcoxon(diff, alternative='greater', zero_method='wilcox')
+        print(f'  Wilcoxon signed-rank on (r_Dawson − r_sync): statistic={res.statistic:.0f}, p={res.pvalue:.4f} (greater)')
+    else:
+        print('  Wilcoxon skipped (need n≥8 paired finite).')
+
+
+mat_face = stack_profiles(profiles_eda_face)
+mat_alpha = stack_profiles(profiles_eda_alpha)
+
+report_dawson('EDA vs facial_nonneutral', mat_face)
+report_dawson('EDA vs Alpha_frontal', mat_alpha)
+
+fig, ax = plt.subplots(figsize=(10, 4.2))
+ax.axvspan(DAWSON_LO, DAWSON_HI, color='0.82', alpha=0.55, zorder=0, label='Dawson +2–+3 s')
+for mat, color, lbl in [
+    (mat_face, '#2b6cb0', 'EDA vs facial non-neutral'),
+    (mat_alpha, '#c26d7a', 'EDA vs frontal Alpha'),
 ]:
-    lags = summary['argmax_lag_s']
-    print(f'\\n{name} — fraction of subjects by best-lag window (n={lags.notna().sum()}):')
-    print(f'  Any positive lag (>0 s):        {pct_positive(lags):.2%}')
-    print(f'  Dawson narrow window (+2–3 s):  {pct_in_window(lags, 2, 3):.2%}')
-    print(f'  Plausible window (+1–5 s):      {pct_in_window(lags, 1, 5):.2%}')
-    print(f'  Zero lag (=0 s):                  {pct_in_window(lags, 0, 0):.2%}')
-    print(f'  Negative lag (<0 s):            {pct_in_window(lags, -MAX_LAG, -1):.2%}')
-
-print('\\nBest-lag counts (s) — EDA vs facial:')
-print(sum_face['argmax_lag_s'].value_counts().sort_index())
-print('\\nBest-lag counts (s) — EDA vs Alpha:')
-print(sum_alpha['argmax_lag_s'].value_counts().sort_index())
-
-from sklearn.cluster import KMeans
-from sklearn.preprocessing import StandardScaler
-
-
-def lag_segment_exclusive(lag, max_lag=10):
-    # One exclusive bin per subject per channel (integer lag grid).
-    if pd.isna(lag) or not np.isfinite(lag):
-        return pd.NA
-    lag_i = int(round(float(lag)))
-    if lag_i < 0:
-        return 'negative'
-    if lag_i == 0:
-        return 'zero'
-    if 2 <= lag_i <= 3:
-        return 'Dawson_+2_3s'
-    if 1 <= lag_i <= max_lag:
-        return 'positive_other'
-    return 'outside_grid'
-
-
-SEG_ORDER = ['negative', 'zero', 'Dawson_+2_3s', 'positive_other', 'outside_grid']
-
-lag_wide = (
-    sum_face[['Subject_ID', 'argmax_lag_s']]
-    .rename(columns={'argmax_lag_s': 'lag_face'})
-    .merge(
-        sum_alpha[['Subject_ID', 'argmax_lag_s']].rename(columns={'argmax_lag_s': 'lag_alpha'}),
-        on='Subject_ID',
-        how='outer',
-    )
-)
-lag_wide['seg_face'] = lag_wide['lag_face'].apply(lag_segment_exclusive)
-lag_wide['seg_alpha'] = lag_wide['lag_alpha'].apply(lag_segment_exclusive)
-
-print('\\n--- Exclusive lag segments (per channel) ---')
-for col, title in [('seg_face', 'EDA vs facial'), ('seg_alpha', 'EDA vs Alpha')]:
-    print(f'\\n{title}')
-    vc = lag_wide[col].value_counts(dropna=False)
-    for lab in SEG_ORDER:
-        if lab in vc.index:
-            print(f'  {lab}: {int(vc[lab])}')
-    miss = lag_wide[col].isna().sum()
-    if miss:
-        print(f'  <missing lag>: {int(miss)}')
-
-print('\\nCross-tab: facial segment (rows) vs Alpha segment (cols)')
-print(pd.crosstab(lag_wide['seg_face'], lag_wide['seg_alpha'], dropna=False))
-
-both = lag_wide['lag_face'].notna() & lag_wide['lag_alpha'].notna()
-n_both = int(both.sum())
-print(f'\\n--- k-means on (lag_face, lag_alpha) — n with both lags: {n_both} ---')
-if n_both >= 6:
-    k_clust = 4 if n_both >= 16 else 3 if n_both >= 9 else 2
-    X = lag_wide.loc[both, ['lag_face', 'lag_alpha']].to_numpy(dtype=float)
-    scaler = StandardScaler()
-    Xs = scaler.fit_transform(X)
-    km = KMeans(n_clusters=k_clust, random_state=42, n_init=10)
-    labels = km.fit_predict(Xs)
-    lag_wide['kmeans_cluster'] = np.nan
-    lag_wide.loc[both, 'kmeans_cluster'] = labels
-    centers = scaler.inverse_transform(km.cluster_centers_)
-    print(f'k={k_clust} (scaled features; centers below are mean lags in seconds)')
-    for j in range(k_clust):
-        mask_c = both & (lag_wide['kmeans_cluster'] == j)
-        n_j = int(mask_c.sum())
-        lf = lag_wide.loc[mask_c, 'lag_face']
-        la = lag_wide.loc[mask_c, 'lag_alpha']
-        print(
-            f'  cluster {j}: n={n_j}, centroid (face, alpha)=({centers[j, 0]:+.1f}, {centers[j, 1]:+.1f}) s, '
-            f'subject means=({lf.mean():+.1f}, {la.mean():+.1f})'
-        )
-    show = lag_wide.loc[both, ['Subject_ID', 'lag_face', 'lag_alpha', 'seg_face', 'seg_alpha', 'kmeans_cluster']]
-    print('\\nPer-subject (both lags):')
-    print(show.sort_values(['kmeans_cluster', 'Subject_ID']).to_string(index=False))
-else:
-    print('Too few subjects with both lags for k-means.')
+    mu, se = cohort_mean_se(mat)
+    ax.plot(lags_s, mu, color=color, lw=2.0, label=lbl)
+    ax.fill_between(lags_s, mu - 1.96 * se, mu + 1.96 * se, color=color, alpha=0.2)
+ax.axvline(0.0, color='0.25', lw=0.9, ls='--', alpha=0.75)
+ax.axhline(0.0, color='0.25', lw=0.6, alpha=0.45)
+ax.set_xlabel('lag (s) — positive ⇒ EDA trails the first-listed channel')
+ax.set_ylabel('Pearson r (mean ± 95% CI across subjects)')
+ax.set_title('Cohort-mean lag profile vs Dawson window (task 6.1)')
+ax.legend(loc='upper right', fontsize=8)
+plt.tight_layout()
+plt.show()
 """),
     ("md", """## 4. Aggregation-scale sensitivity
 
@@ -309,36 +260,27 @@ panel_a_axes[0].legend(loc='upper left', fontsize=7)
 panel_a_axes[0].text(-0.2, 1.12, 'A. Event-aligned overlay (3 exemplar subjects)',
                      transform=panel_a_axes[0].transAxes, fontsize=11, weight='bold')
 
-# ---- Panel B: Cohort distribution of argmax lags (density)
-ax_b = fig.add_subplot(gs[1, 0:2])
-bins = np.arange(-MAX_LAG - 0.5, MAX_LAG + 1.5, 1.0)
-ax_b.hist(sum_face['argmax_lag_s'].dropna(), bins=bins, alpha=0.55, color='#2b6cb0',
-          label=f"EDA vs. facial non-neutral (n={sum_face['argmax_lag_s'].notna().sum()})")
-ax_b.hist(sum_alpha['argmax_lag_s'].dropna(), bins=bins, alpha=0.55, color='#c26d7a',
-          label=f"EDA vs. frontal Alpha (n={sum_alpha['argmax_lag_s'].notna().sum()})")
-ax_b.axvline(0.0, color='0.2', lw=0.8, ls='--', alpha=0.7)
-ax_b.axvspan(2, 3, color='0.8', alpha=0.35, label='Dawson et al. 2–3 s prediction')
-ax_b.set_xlabel('argmax lag (s) — positive ⇒ EDA trails the other channel')
-ax_b.set_ylabel('n subjects')
-ax_b.set_title('B. Per-subject argmax lag across the cohort', fontsize=11, weight='bold', loc='left')
-ax_b.legend(loc='upper left', fontsize=8)
-
-# ---- Panel B-right: mean lag profile + 95% CI
-ax_b2 = fig.add_subplot(gs[1, 2])
+# ---- Panel B: cohort-mean lag profiles vs Dawson (+2–+3 s) window
+ax_b = fig.add_subplot(gs[1, :])
 lags = profiles_eda_face[0].lags
 mat_face = np.vstack([p.values for p in profiles_eda_face])
 mat_alpha = np.vstack([p.values for p in profiles_eda_alpha])
-for mat, color, lbl in [(mat_face, '#2b6cb0', 'EDA vs facial'), (mat_alpha, '#c26d7a', 'EDA vs Alpha')]:
+ax_b.axvspan(2, 3, color='0.82', alpha=0.55, zorder=0, label='Dawson et al. +2–+3 s')
+for mat, color, lbl in [
+    (mat_face, '#2b6cb0', 'EDA vs facial non-neutral'),
+    (mat_alpha, '#c26d7a', 'EDA vs frontal Alpha'),
+]:
     mu = np.nanmean(mat, axis=0)
-    se = np.nanstd(mat, axis=0) / np.sqrt(np.sum(~np.isnan(mat), axis=0))
-    ax_b2.plot(lags, mu, color=color, lw=1.5, label=lbl)
-    ax_b2.fill_between(lags, mu - 1.96 * se, mu + 1.96 * se, color=color, alpha=0.2)
-ax_b2.axvline(0.0, color='0.2', lw=0.8, ls='--', alpha=0.6)
-ax_b2.axhline(0.0, color='0.2', lw=0.6, alpha=0.4)
-ax_b2.set_xlabel('lag (s)')
-ax_b2.set_ylabel('Pearson r')
-ax_b2.set_title('cohort-mean lag profile ± 95% CI', fontsize=9)
-ax_b2.legend(fontsize=7)
+    n_fin = np.sum(~np.isnan(mat), axis=0).clip(min=1)
+    se = np.nanstd(mat, axis=0) / np.sqrt(n_fin)
+    ax_b.plot(lags, mu, color=color, lw=2.0, label=lbl)
+    ax_b.fill_between(lags, mu - 1.96 * se, mu + 1.96 * se, color=color, alpha=0.2)
+ax_b.axvline(0.0, color='0.25', lw=0.9, ls='--', alpha=0.75)
+ax_b.axhline(0.0, color='0.25', lw=0.6, alpha=0.45)
+ax_b.set_xlabel('lag (s) — positive ⇒ EDA trails the first-listed channel')
+ax_b.set_ylabel('Pearson r (mean ± 95% CI across subjects)')
+ax_b.set_title('B. Cohort-mean lag profile vs Dawson window', fontsize=11, weight='bold', loc='left')
+ax_b.legend(loc='upper right', fontsize=8)
 
 # ---- Panel C: aggregation-scale sensitivity (connected dots)
 ax_c = fig.add_subplot(gs[2, :])
@@ -406,10 +348,10 @@ Reading the panels together:
 
 - **Panel A** shows that even in three subjects with complete sensor coverage, EDA rises
   later than frontal Alpha or facial non-neutral after the emotional video starts.
-- **Panel B** shows where each subject’s *individual* correlation peak falls on the lag axis
-  (histogram) and the cohort-mean lag profile. A subgroup shows positive best lags; the
-  printed tables distinguish “any positive lag” from Dawson’s +2–+3 s window and a broader
-  +1–+5 s band so we can see whether positives cluster near the theory or scatter across +1…+10.
+- **Panel B** overlays the **cohort-mean** lagged-correlation curves (±95% CI) for EDA vs
+  facial non-neutral and EDA vs frontal Alpha, with Dawson’s **+2–+3 s** band shaded. Section
+  3 pairs this figure with a simple **Dawson vs simultaneous** check (mean *r* at +2/+3 vs
+  lag 0, Wilcoxon on paired differences).
 - **Panel C** shows that aggregating EDA and facial happiness to task-level means produces
   correlations that (often) flip sign or change magnitude compared to frame-level — which is
   exactly what Dawson et al.'s latency prediction implies when you smear a delayed pulse
