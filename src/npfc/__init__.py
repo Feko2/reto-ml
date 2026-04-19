@@ -1,11 +1,70 @@
-from npfc.load import load_teaser
-from npfc.schema import COLUMN_GROUPS, feature_columns
-from npfc.viz import plot_multimodal_timeline, subject_metadata
+from npfc.load import load_full_database, load_teaser
+from npfc.paths import (
+    DATA_DIR,
+    DEFAULT_FULL_CSV_PATH,
+    DEFAULT_TEASER_PATH,
+    FIGURES_DIR,
+    OUTPUTS_DIR,
+    PROJECT_ROOT,
+)
+from npfc.schema import (
+    CANONICAL_TASK_SEQUENCE,
+    COLUMN_GROUPS,
+    EMOTION_CLASSES,
+    EMOTIONAL_VIDEO_TASKS,
+    MATH_TASKS,
+    MEDITATION_TASKS,
+    METADATA_COLUMNS,
+    REPEATING_TASK_GROUPS,
+    TASK_KIND,
+    TASK_NUM_LABELS,
+    WRITING_TASKS,
+    feature_columns,
+    task_kind_of,
+    task_label_of,
+)
+from npfc.viz import (
+    plot_confusion,
+    plot_event_overlay,
+    plot_lag_heatmap,
+    plot_multimodal_timeline,
+    plot_quadrant,
+    plot_ribbon,
+    save_figure,
+    set_npfc_style,
+    subject_metadata,
+)
 
 __all__ = [
+    "CANONICAL_TASK_SEQUENCE",
     "COLUMN_GROUPS",
+    "DATA_DIR",
+    "DEFAULT_FULL_CSV_PATH",
+    "DEFAULT_TEASER_PATH",
+    "EMOTION_CLASSES",
+    "EMOTIONAL_VIDEO_TASKS",
+    "FIGURES_DIR",
+    "MATH_TASKS",
+    "MEDITATION_TASKS",
+    "METADATA_COLUMNS",
+    "OUTPUTS_DIR",
+    "PROJECT_ROOT",
+    "REPEATING_TASK_GROUPS",
+    "TASK_KIND",
+    "TASK_NUM_LABELS",
+    "WRITING_TASKS",
     "feature_columns",
+    "load_full_database",
     "load_teaser",
+    "plot_confusion",
+    "plot_event_overlay",
+    "plot_lag_heatmap",
     "plot_multimodal_timeline",
+    "plot_quadrant",
+    "plot_ribbon",
+    "save_figure",
+    "set_npfc_style",
     "subject_metadata",
+    "task_kind_of",
+    "task_label_of",
 ]

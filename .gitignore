@@ -24,3 +24,12 @@ build/
 .idea/
 *.swp
 *~
+
+# Local Jupyter / matplotlib caches (writable dirs for kernel execution)
+.cache/
+
+# Large datasets (place locally, not versioned)
+data/NPFC-Test_Database_V2.csv
+
+# Figures in outputs/figures/ ARE deliverables — keep them versioned.
+

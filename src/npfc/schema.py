@@ -51,6 +51,82 @@ COLUMN_GROUPS: dict[str, list[str]] = {
     "demographics": METADATA_COLUMNS,
 }
 
+EMOTION_CLASSES = ["anger", "disgust", "fear", "happiness", "sadness", "surprise", "neutral"]
+
+
+# NPFC-Test section labels from Morán-Mirabal et al., 2025 (Table 1 of the data descriptor).
+# Task_Num is stored as a string "X.Y" after load to avoid float rounding on "1.10" vs "1.1".
+TASK_NUM_LABELS: dict[str, str] = {
+    "1.1": "participant_profile",
+    "2.1": "meditation_initial",
+    "2.2": "meditation_initial_selfreport",
+    "3.1": "math",
+    "3.2": "math_selfreport",
+    "4.1": "auditory_stimulation",
+    "4.2": "auditory_stimulation_selfreport",
+    "5.1": "concentration_video_1",
+    "5.2": "concentration_video_1_task",
+    "5.3": "concentration_video_2",
+    "5.4": "concentration_video_2_task",
+    "5.5": "concentration_videos_selfreport",
+    "6.1": "video_emotional",
+    "6.2": "video_emotional_selfreport",
+    "7.1": "writing_instructions",
+    "7.2": "writing_1",
+    "7.3": "writing_2",
+    "7.4": "writing_3",
+    "7.5": "writing_selfreport",
+    "8.1": "meditation_final",
+    "8.2": "meditation_final_selfreport",
+    "9.1": "ux_survey",
+}
+
+CANONICAL_TASK_SEQUENCE: list[str] = [
+    "1.1", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2",
+    "5.1", "5.2", "5.3", "5.4", "5.5",
+    "6.1", "6.2",
+    "7.1", "7.2", "7.3", "7.4", "7.5",
+    "8.1", "8.2", "9.1",
+]
+
+# Thematic groupings used across the phenomenon notebooks.
+MEDITATION_TASKS = {"2.1", "8.1"}
+SELFREPORT_TASKS = {"2.2", "3.2", "4.2", "5.5", "6.2", "7.5", "8.2"}
+MATH_TASKS = {"3.1"}
+AUDITORY_TASKS = {"4.1"}
+CONCENTRATION_VIDEO_TASKS = {"5.1", "5.2", "5.3", "5.4"}
+EMOTIONAL_VIDEO_TASKS = {"6.1"}
+WRITING_TASKS = {"7.2", "7.3", "7.4"}
+SURVEY_TASKS = {"1.1", "9.1"}
+
+# Higher-level type used for transition-kind analysis in RQ1/RQ2/RQ3.
+TASK_KIND: dict[str, str] = {}
+for t in MEDITATION_TASKS: TASK_KIND[t] = "meditation"
+for t in SELFREPORT_TASKS: TASK_KIND[t] = "selfreport"
+for t in MATH_TASKS: TASK_KIND[t] = "math"
+for t in AUDITORY_TASKS: TASK_KIND[t] = "auditory"
+for t in CONCENTRATION_VIDEO_TASKS: TASK_KIND[t] = "concentration_video"
+for t in EMOTIONAL_VIDEO_TASKS: TASK_KIND[t] = "emotional_video"
+for t in WRITING_TASKS: TASK_KIND[t] = "writing"
+for t in SURVEY_TASKS: TASK_KIND[t] = "survey"
+
+# Repeating task groups used for adaptation curves (RQ2).
+REPEATING_TASK_GROUPS: dict[str, list[str]] = {
+    "writing": ["7.2", "7.3", "7.4"],
+    "meditation": ["2.1", "8.1"],
+    "concentration_video": ["5.1", "5.2", "5.3", "5.4"],
+}
+
+
+def task_label_of(task_num: str) -> str:
+    """Return the descriptive label for a Task_Num string like '6.1'."""
+    return TASK_NUM_LABELS.get(task_num, f"task_{task_num}")
+
+
+def task_kind_of(task_num: str) -> str:
+    """Return the coarse kind for a Task_Num string (e.g. 'writing', 'meditation')."""
+    return TASK_KIND.get(task_num, "other")
+
 
 def feature_columns(
     *,
