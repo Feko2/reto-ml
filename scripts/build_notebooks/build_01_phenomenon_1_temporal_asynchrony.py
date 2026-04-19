@@ -103,99 +103,186 @@ clean = qa.loc[
 exemplars = clean['Subject_ID'].tolist()
 print('Chosen exemplars:', exemplars)
 """),
-    ("md", """## 3. Lag profiles — does a **cohort-level** Dawson lag show up?
+    ("md", """## 3. Per-subject lag at **task transitions**
 
-We still compute lagged Pearson *r* at each integer lag (±`MAX_LAG` s, 1 Hz) for two pairs
-on task `6.1` (padded window): **EDA vs facial_nonneutral** and **EDA vs frontal Alpha**,
-with EDA as `y` so **positive lag ⇒ EDA trails** the other channel.
+We previously searched for a *best lag per subject* over the full task `6.1` window. That
+test was noisy: the emotional video contains many small affective events, the per-subject
+argmax over a 21-bin grid easily lands on chance peaks, and clustering subjects by their
+argmax mostly recovered the noise. We replace that exploration with a more direct test of
+Dawson's latency hypothesis using **task transitions** as natural step events.
 
-Dawson et al. predict a **consistent** delay of roughly **+2–+3 s** for EDA relative to facial /
-cortical activity — a *hypothesis about where coupling is strongest*, not about whether each
-subject’s *individual* argmax lands in that bin (which is noisy and splits the cohort).
+Two transitions early in the protocol bracket large, well-defined changes in arousal /
+cognitive load and are present (in the same order) for **all 41 subjects**:
 
-Here we only ask:
+- `2.1 → 2.2`  meditation → meditation self-report  (a small attentional bump),
+- `2.2 → 3.1`  meditation self-report → math       (a large arousal / cognitive-load step).
 
-1. Does the **mean lag profile** (average *r* across subjects at each lag) peak near +2–+3 s?
-2. **Paired across subjects**, is mean *r* at lags +2 and +3 higher than *r* at lag 0 (simultaneous)?
+For each subject and each transition we measure, per modality, the **onset latency**:
+the first time after the transition (`t = 0`) at which the z-scored signal departs from
+its pre-onset baseline by ≥ 1 SD and stays above for ≥ 2 s within a 20 s window. We then
+look at per-subject pairwise differences `lat(EDA) − lat(facial)` and `lat(EDA) − lat(Alpha)`.
+Dawson, Schell & Filion (2007) and Boucsein (2012) predict EDA should depart roughly
+**+2 to +3 s after** the facial / cortical channels.
 
-The plot shows cohort mean ± 95% CI with the Dawson window shaded."""),
+(We still compute the cohort lag profiles inside task `6.1` here — Panel B in §5 reuses
+them as a complementary cohort-level view.)"""),
     ("code", """from scipy.stats import wilcoxon
 
 MAX_LAG = 10
 DAWSON_LO, DAWSON_HI = 2, 3  # seconds (1 Hz → lag in seconds)
 
+# Cohort lag profiles inside task 6.1 are kept for Panel B in §5.
 profiles_eda_face = lag_profiles_per_subject(task61, x_col='facial_nonneutral_z', y_col='EDA_z', max_lag=MAX_LAG)
 profiles_eda_alpha = lag_profiles_per_subject(task61, x_col='Alpha_frontal_z',    y_col='EDA_z', max_lag=MAX_LAG)
 
-lags_s = profiles_eda_face[0].lags.astype(float)
+# ----------------------------------------------------------------------------
+# Per-subject onset latencies at task transitions
+# ----------------------------------------------------------------------------
+TRANSITIONS = [
+    ('meditation→selfreport', '2.1', '2.2'),
+    ('selfreport→math',       '2.2', '3.1'),
+]
+PRE_S        = 8     # seconds of prev_task used as baseline (2.2 is short, ~26 s)
+POST_S       = 20    # seconds of next_task scanned for departure
+THRESH_K     = 1.0   # |z - baseline_mean| must exceed THRESH_K * baseline_sd
+SUSTAINED_S  = 2     # threshold must hold for SUSTAINED_S consecutive seconds
+CHANNELS = [
+    ('EDA_z',                'EDA'),
+    ('facial_nonneutral_z',  'facial'),
+    ('Alpha_frontal_z',      'Alpha'),
+]
 
 
-def stack_profiles(profiles):
-    return np.vstack([p.values for p in profiles])
+def first_sustained_departure(t_rel, x, base, base_sd, thresh, sustained_s):
+    if base_sd is None or not np.isfinite(base_sd) or base_sd < 1e-6:
+        return float('nan')
+    above = np.abs(x - base) >= thresh * base_sd
+    run_len = 0
+    run_start_t: float | None = None
+    for ti, hit in zip(t_rel, above):
+        if hit:
+            if run_len == 0:
+                run_start_t = float(ti)
+            run_len += 1
+            if run_len >= sustained_s and run_start_t is not None:
+                return run_start_t
+        else:
+            run_len = 0
+            run_start_t = None
+    return float('nan')
 
 
-def cohort_mean_se(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    mu = np.nanmean(mat, axis=0)
-    n = np.sum(~np.isnan(mat), axis=0).clip(min=1)
-    se = np.nanstd(mat, axis=0) / np.sqrt(n)
-    return mu, se
+def latency_for_transition(sub, prev_task, next_task, ch, *, pre_s, post_s, thresh_k, sustained_s):
+    sub = sub.sort_values('Test_Time')
+    t = sub['Test_Time'].to_numpy()
+    x = sub[ch].to_numpy(dtype=float)
+    task_arr = sub['Task_Num'].to_numpy()
+    next_mask = task_arr == next_task
+    if not next_mask.any():
+        return float('nan')
+    onset = float(t[next_mask][0])
+    pre_mask  = (task_arr == prev_task) & (t >= onset - pre_s) & (t < onset)
+    post_mask = next_mask & (t >= onset) & (t <= onset + post_s)
+    if pre_mask.sum() < 3 or post_mask.sum() < 3:
+        return float('nan')
+    pre_x = x[pre_mask]
+    pre_x = pre_x[~np.isnan(pre_x)]
+    if pre_x.size < 3:
+        return float('nan')
+    base_sd = float(pre_x.std())
+    if not np.isfinite(base_sd) or base_sd < 1e-6:
+        return float('nan')
+    return first_sustained_departure(
+        t_rel=(t[post_mask] - onset),
+        x=x[post_mask],
+        base=float(pre_x.mean()),
+        base_sd=base_sd,
+        thresh=thresh_k,
+        sustained_s=sustained_s,
+    )
 
 
-def col_at_lag(mat: np.ndarray, lag: int) -> np.ndarray:
-    j = int(np.flatnonzero(lags_s == float(lag))[0])
-    return mat[:, j]
+records: list[dict] = []
+for sid, sub in df.groupby('Subject_ID', sort=False):
+    for label, prev_t, next_t in TRANSITIONS:
+        rec: dict = {'Subject_ID': sid, 'transition': label, 'prev_task': prev_t, 'next_task': next_t}
+        for ch_col, ch_lbl in CHANNELS:
+            rec[f'lat_{ch_lbl}'] = latency_for_transition(
+                sub, prev_t, next_t, ch_col,
+                pre_s=PRE_S, post_s=POST_S, thresh_k=THRESH_K, sustained_s=SUSTAINED_S,
+            )
+        records.append(rec)
 
+trans_lat = pd.DataFrame(records)
+trans_lat['dlat_EDA_minus_face']  = trans_lat['lat_EDA'] - trans_lat['lat_facial']
+trans_lat['dlat_EDA_minus_alpha'] = trans_lat['lat_EDA'] - trans_lat['lat_Alpha']
 
-def dawson_sync_pair(mat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    # Per subject: mean r at +2,+3 vs r at lag 0.
-    daw = np.nanmean(np.c_[col_at_lag(mat, 2), col_at_lag(mat, 3)], axis=1)
-    sync = col_at_lag(mat, 0)
-    return sync, daw
+print('Per-modality onset latency (s after task onset) — median ± IQR across subjects:')
+for label, prev_t, next_t in TRANSITIONS:
+    sub = trans_lat[trans_lat['transition'] == label]
+    print(f'\\n  {label}  ({prev_t} → {next_t})')
+    for _, ch_lbl in CHANNELS:
+        vals = sub[f'lat_{ch_lbl}'].dropna()
+        if vals.empty:
+            print(f'    lat_{ch_lbl:6s}: n=0')
+            continue
+        q1, med, q3 = np.percentile(vals, [25, 50, 75])
+        n_resp = int(vals.size)
+        n_total = int(sub.shape[0])
+        print(f'    lat_{ch_lbl:6s}: responders n={n_resp}/{n_total}  '
+              f'median {med:+.1f}s  IQR [{q1:+.1f}, {q3:+.1f}]')
 
+print('\\nPer-subject Δlatency (EDA − other channel), in seconds.')
+print('Dawson predicts EDA should trail facial / cortical responses by roughly +2 to +3 s.\\n')
+for label, _, _ in TRANSITIONS:
+    sub = trans_lat[trans_lat['transition'] == label]
+    print(f'  {label}')
+    for col, name in [('dlat_EDA_minus_face',  'EDA − facial'),
+                      ('dlat_EDA_minus_alpha', 'EDA − Alpha ')]:
+        v = sub[col].dropna()
+        n = int(v.size)
+        if n == 0:
+            print(f'    {name}: n=0 paired')
+            continue
+        med = float(np.median(v))
+        positive  = float((v > 0).mean())
+        in_window = float(((v >= DAWSON_LO) & (v <= DAWSON_HI)).mean())
+        print(f'    {name}: n={n:>2d}  median {med:+.1f}s  '
+              f'%>0={positive:.0%}  %∈[+{DAWSON_LO},+{DAWSON_HI}s]={in_window:.0%}')
+        if n >= 8:
+            res = wilcoxon(v, alternative='greater', zero_method='wilcox')
+            print(f'              Wilcoxon (Δ > 0):  W={res.statistic:.0f}, p={res.pvalue:.4f}')
+"""),
+    ("md", """### 3.1 Per-subject scatter
 
-def report_dawson(name: str, mat: np.ndarray) -> None:
-    mu, se = cohort_mean_se(mat)
-    peak_lag = float(lags_s[int(np.nanargmax(mu))])
-    j0 = int(np.flatnonzero(lags_s == 0.0)[0])
-    jd = [int(np.flatnonzero(lags_s == float(L))[0]) for L in range(DAWSON_LO, DAWSON_HI + 1)]
-    r0_cohort = float(np.nanmean(mu[j0]))
-    r_daw_cohort = float(np.nanmean(mu[jd]))
-    sync, daw = dawson_sync_pair(mat)
-    m = np.isfinite(sync) & np.isfinite(daw)
-    n = int(m.sum())
-    frac_win = float((daw[m] > sync[m]).mean()) if n else float('nan')
-    print(f'\\n{name} (n subjects with finite r at 0 and +2/+3: {n})')
-    print(f'  Cohort-mean curve: peak at lag {peak_lag:+.0f} s; mean r(0)={r0_cohort:+.3f}; mean r(+2,+3)={r_daw_cohort:+.3f}')
-    print(f'  Subjects with mean r(+2,+3) > r(0): {frac_win:.1%}')
-    if n >= 8:
-        diff = daw[m] - sync[m]
-        res = wilcoxon(diff, alternative='greater', zero_method='wilcox')
-        print(f'  Wilcoxon signed-rank on (r_Dawson − r_sync): statistic={res.statistic:.0f}, p={res.pvalue:.4f} (greater)')
-    else:
-        print('  Wilcoxon skipped (need n≥8 paired finite).')
+Each dot is one subject at one transition. *x* is the latency of the faster channel
+(facial non-neutral or frontal Alpha), *y* is the EDA latency. Dots **above the diagonal**
+are subjects for whom EDA arrived later than the cortical / facial response — the Dawson
+prediction. The shaded band marks the predicted +2 to +3 s offset relative to the diagonal."""),
+    ("code", """fig, axes = plt.subplots(1, len(TRANSITIONS), figsize=(5.0 * len(TRANSITIONS), 4.2),
+                         sharex=True, sharey=True)
+if len(TRANSITIONS) == 1:
+    axes = [axes]
 
-
-mat_face = stack_profiles(profiles_eda_face)
-mat_alpha = stack_profiles(profiles_eda_alpha)
-
-report_dawson('EDA vs facial_nonneutral', mat_face)
-report_dawson('EDA vs Alpha_frontal', mat_alpha)
-
-fig, ax = plt.subplots(figsize=(10, 4.2))
-ax.axvspan(DAWSON_LO, DAWSON_HI, color='0.82', alpha=0.55, zorder=0, label='Dawson +2–+3 s')
-for mat, color, lbl in [
-    (mat_face, '#2b6cb0', 'EDA vs facial non-neutral'),
-    (mat_alpha, '#c26d7a', 'EDA vs frontal Alpha'),
-]:
-    mu, se = cohort_mean_se(mat)
-    ax.plot(lags_s, mu, color=color, lw=2.0, label=lbl)
-    ax.fill_between(lags_s, mu - 1.96 * se, mu + 1.96 * se, color=color, alpha=0.2)
-ax.axvline(0.0, color='0.25', lw=0.9, ls='--', alpha=0.75)
-ax.axhline(0.0, color='0.25', lw=0.6, alpha=0.45)
-ax.set_xlabel('lag (s) — positive ⇒ EDA trails the first-listed channel')
-ax.set_ylabel('Pearson r (mean ± 95% CI across subjects)')
-ax.set_title('Cohort-mean lag profile vs Dawson window (task 6.1)')
-ax.legend(loc='upper right', fontsize=8)
+for ax, (label, prev_t, next_t) in zip(axes, TRANSITIONS):
+    sub = trans_lat[trans_lat['transition'] == label]
+    lo, hi = -1, POST_S + 1
+    # Diagonal + Dawson band parallel to it.
+    ax.plot([lo, hi], [lo, hi], color='0.4', lw=0.9, ls='--', label='same latency')
+    ax.fill_between([lo, hi], [lo + DAWSON_LO, hi + DAWSON_LO], [lo + DAWSON_HI, hi + DAWSON_HI],
+                    color='0.85', alpha=0.65, zorder=0, label=f'Dawson +{DAWSON_LO}–+{DAWSON_HI} s')
+    ax.scatter(sub['lat_facial'], sub['lat_EDA'],
+               s=34, color='#2b6cb0', alpha=0.78, edgecolor='white', label='vs facial')
+    ax.scatter(sub['lat_Alpha'],  sub['lat_EDA'],
+               s=34, color='#c26d7a', alpha=0.78, edgecolor='white', label='vs Alpha')
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_xlabel('latency of facial / Alpha (s)')
+    ax.set_ylabel('EDA latency (s)')
+    ax.set_title(f'{label}  ({prev_t} → {next_t})', fontsize=10)
+axes[0].legend(loc='upper left', fontsize=8)
+fig.suptitle('Per-subject onset latencies at task transitions — above the diagonal ⇒ EDA later',
+             fontsize=11)
 plt.tight_layout()
 plt.show()
 """),
@@ -349,9 +436,10 @@ Reading the panels together:
 - **Panel A** shows that even in three subjects with complete sensor coverage, EDA rises
   later than frontal Alpha or facial non-neutral after the emotional video starts.
 - **Panel B** overlays the **cohort-mean** lagged-correlation curves (±95% CI) for EDA vs
-  facial non-neutral and EDA vs frontal Alpha, with Dawson’s **+2–+3 s** band shaded. Section
-  3 pairs this figure with a simple **Dawson vs simultaneous** check (mean *r* at +2/+3 vs
-  lag 0, Wilcoxon on paired differences).
+  facial non-neutral and EDA vs frontal Alpha inside task `6.1`, with Dawson's **+2–+3 s**
+  band shaded. Section 3 pairs this with a more decisive per-subject test at the
+  `2.1 → 2.2` and `2.2 → 3.1` task transitions, where the timing of each modality's
+  onset can be measured directly against a known step event.
 - **Panel C** shows that aggregating EDA and facial happiness to task-level means produces
   correlations that (often) flip sign or change magnitude compared to frame-level — which is
   exactly what Dawson et al.'s latency prediction implies when you smear a delayed pulse
@@ -359,8 +447,11 @@ Reading the panels together:
 
 **What F1 does NOT claim.** We are not inferring causality, we are not controlling for
 individual differences in EDA sensitivity or face-detector noise, and we are not modelling
-the non-stationarity of Alpha across tasks. These limitations feed the research-question
-write-up in component 3 of the entregable.
+the non-stationarity of Alpha across tasks. The transition-based latency in §3 also does
+not separate genuinely *non-responding* subjects from those with sub-threshold responses;
+NaN latencies should be read as "no sustained departure ≥ 1 SD within 20 s", not as
+evidence of absence. These limitations feed the research-question write-up in component 3
+of the entregable.
 """),
 ]
 
