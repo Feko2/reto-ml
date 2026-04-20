@@ -9,10 +9,50 @@ import pandas as pd
 
 from npfc.schema import (
     CANONICAL_TASK_SEQUENCE,
+    COLUMN_GROUPS,
     TASK_KIND,
     task_kind_of,
     task_label_of,
 )
+
+
+# -----------------------------
+# Canonical feature sets for the pivot (post-nb02)
+# -----------------------------
+
+EEG_BANDS = ("eeg_delta", "eeg_theta", "eeg_alpha", "eeg_beta", "eeg_gamma")
+EEG_CHANNELS = ("TP9", "AF7", "AF8", "TP10")
+
+
+def band_channel_matrix() -> list[str]:
+    """Canonical 20-feature EEG band x channel column list.
+
+    Order: Delta, Theta, Alpha, Beta, Gamma x TP9, AF7, AF8, TP10. This is the
+    state-vector basis for the post-nb02 pivot (see plan iteration gate).
+    """
+    cols: list[str] = []
+    for band in EEG_BANDS:
+        cols.extend(COLUMN_GROUPS[band])
+    return cols
+
+
+def autonomic_columns() -> list[str]:
+    """Autonomic block: EDA, BVP, Temperature.
+
+    HeadBandOn and Face_Detection are deliberately excluded; they are masks, not
+    state variables.
+    """
+    return ["EDA", "BVP", "Temperature"]
+
+
+def state_vector_columns() -> list[str]:
+    """20 EEG band x channel features + 3 autonomic features = 23-d state vector.
+
+    This is the feature set every nb03-prelim analysis runs on after per-subject
+    z-scoring. Facial probabilities are deliberately excluded after the 70.3%
+    ResMaskNet vs SVM disagreement reported in nb02.
+    """
+    return band_channel_matrix() + autonomic_columns()
 
 
 # -----------------------------

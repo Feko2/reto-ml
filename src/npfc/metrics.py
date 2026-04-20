@@ -286,3 +286,361 @@ def neutrality_ratio(
     )
     out["neutrality_ratio"] = out["n_neutral"] / out["n_frames"].where(out["n_frames"] > 0)
     return out
+
+
+# -----------------------------
+# Preliminary transition cost (nb03-prelim) — central RQ from intro doc
+# -----------------------------
+#
+# These metrics treat the per-subject z-scored state vector as the unit of
+# analysis. They deliberately do not consume facial probabilities; after the
+# 70.3% ResMaskNet vs SVM disagreement in nb02, facial labels are no longer
+# trusted as a downstream dependent variable.
+
+def band_activation_by_task(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    group_col: str = "task_kind",
+    subject_col: str = "Subject_ID",
+    headband_col: str = "HeadBandOn",
+) -> pd.DataFrame:
+    """Cohort-mean z-score of each feature aggregated by task kind.
+
+    Two-step aggregation: per-subject mean within each ``group_col`` value, then
+    cohort mean across subjects. This avoids letting subjects with longer task
+    windows dominate the pooled mean.
+
+    Parameters
+    ----------
+    df
+        Long-format frame containing ``features``, ``group_col``, ``subject_col``.
+        Features should already be per-subject z-scored.
+    features
+        Column list (typically the 20 EEG band x channel features plus EDA/BVP/Temperature).
+    group_col
+        Aggregation key (default ``task_kind`` from ``add_sequence_columns``).
+    headband_col
+        If present, EEG rows with ``headband_col != 1`` are dropped before the
+        mean. Autonomic-only features are still computed on all rows; this
+        function does not separate them, so callers that care about non-EEG
+        features should also pass them in a separate call without the mask.
+    """
+    use = df
+    if headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    feats = [c for c in features if c in use.columns]
+    per_subject = use.groupby([subject_col, group_col])[feats].mean()
+    cohort = per_subject.groupby(group_col).mean()
+    return cohort
+
+
+def _window_mean(arr: np.ndarray, mask: np.ndarray) -> np.ndarray | None:
+    if mask.sum() < 2:
+        return None
+    return np.nanmean(arr[mask], axis=0)
+
+
+def state_distance_at_boundary(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    time_col: str = "Test_Time",
+    pre_s: float = 10.0,
+    post_s: float = 10.0,
+    transition_col: str | None = "transition_kind",
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject, per-canonical-boundary L2 distance between the pre/post state vectors.
+
+    For each (subject, boundary) pair, take the mean of ``features`` over the
+    ``pre_s`` seconds preceding the boundary and over the ``post_s`` seconds
+    following it, then compute the Euclidean distance between the two means.
+
+    Returns one row per (subject, boundary) with columns:
+    ``Subject_ID``, ``boundary_idx``, ``prev_task``, ``next_task``,
+    ``transition_kind`` (if present), ``n_pre``, ``n_post``, ``distance``.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+
+    use = df
+    if headband_col and headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+
+    rows: list[dict] = []
+    for sid, sub in use.groupby(subject_col, sort=False):
+        sub = sub.reset_index(drop=True)
+        t = sub[time_col].to_numpy(dtype=float)
+        tasks = sub[task_col].to_numpy()
+        arr = sub[feats].to_numpy(dtype=float)
+        change_mask = np.zeros(len(sub), dtype=bool)
+        change_mask[1:] = tasks[1:] != tasks[:-1]
+        boundary_indices = np.where(change_mask)[0]
+        for b_idx, i in enumerate(boundary_indices):
+            t0 = t[i]
+            pre_mask = (t >= t0 - pre_s) & (t < t0)
+            post_mask = (t >= t0) & (t < t0 + post_s)
+            pre_mean = _window_mean(arr, pre_mask)
+            post_mean = _window_mean(arr, post_mask)
+            if pre_mean is None or post_mean is None:
+                continue
+            valid = ~(np.isnan(pre_mean) | np.isnan(post_mean))
+            if valid.sum() < max(2, len(feats) // 4):
+                continue
+            d = float(np.sqrt(np.nansum((pre_mean[valid] - post_mean[valid]) ** 2)))
+            row: dict = {
+                subject_col: sid,
+                "boundary_idx": b_idx,
+                "prev_task": tasks[i - 1] if i > 0 else None,
+                "next_task": tasks[i],
+                "n_pre": int(pre_mask.sum()),
+                "n_post": int(post_mask.sum()),
+                "distance": d,
+            }
+            if transition_col and transition_col in sub.columns:
+                row[transition_col] = sub[transition_col].iloc[i]
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def within_task_null_distances(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    time_col: str = "Test_Time",
+    pre_s: float = 10.0,
+    post_s: float = 10.0,
+    n_shuffles_per_task: int = 30,
+    rng_seed: int = 42,
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Null distribution: random within-task pre/post pairs, same window sizes.
+
+    For each (subject, task) with at least ``pre_s + post_s`` seconds of data,
+    sample ``n_shuffles_per_task`` random anchor times whose window pair fits
+    inside the task, then compute the same L2 distance as
+    :func:`state_distance_at_boundary`.
+
+    Returns one row per shuffle with the same ``distance`` column.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+
+    use = df
+    if headband_col and headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+    rng = np.random.default_rng(rng_seed)
+
+    rows: list[dict] = []
+    min_span = pre_s + post_s
+    for (sid, task), sub in use.groupby([subject_col, task_col], sort=False):
+        sub = sub.reset_index(drop=True)
+        t = sub[time_col].to_numpy(dtype=float)
+        if len(t) < 4:
+            continue
+        t0_min, t0_max = t[0] + pre_s, t[-1] - post_s
+        if t0_max - t0_min < 1.0 or (t[-1] - t[0]) < min_span:
+            continue
+        arr = sub[feats].to_numpy(dtype=float)
+        anchors = rng.uniform(t0_min, t0_max, size=n_shuffles_per_task)
+        for a in anchors:
+            pre_mask = (t >= a - pre_s) & (t < a)
+            post_mask = (t >= a) & (t < a + post_s)
+            pre_mean = _window_mean(arr, pre_mask)
+            post_mean = _window_mean(arr, post_mask)
+            if pre_mean is None or post_mean is None:
+                continue
+            valid = ~(np.isnan(pre_mean) | np.isnan(post_mean))
+            if valid.sum() < max(2, len(feats) // 4):
+                continue
+            d = float(np.sqrt(np.nansum((pre_mean[valid] - post_mean[valid]) ** 2)))
+            rows.append({
+                subject_col: sid,
+                task_col: task,
+                "anchor_time": float(a),
+                "distance": d,
+            })
+    return pd.DataFrame(rows)
+
+
+# -----------------------------
+# Phenomena 4 / 5 / 6 — shared aggregation helpers
+# -----------------------------
+#
+# These three phenomena all need the same building block: per-subject mean of a
+# state-vector feature inside a specific task window, optionally expressed as a
+# delta from a baseline task. Centralising the aggregation here keeps the three
+# notebooks comparable (same headband mask, same baseline convention).
+
+def task_means_per_subject(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    task_filter: Iterable[str] | None = None,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject, per-task mean of ``features``.
+
+    Returns long-format frame with columns ``Subject_ID``, ``Task_Num``,
+    ``n_obs``, then one column per feature. EEG features are masked to
+    ``HeadBandOn == 1`` rows when ``headband_col`` is present; autonomic-only
+    callers can pass ``headband_col=None`` to keep all rows.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+    use = df
+    if headband_col and headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    if task_filter is not None:
+        use = use.loc[use[task_col].isin(set(task_filter))]
+    grouped = use.groupby([subject_col, task_col], sort=False)
+    out = grouped[feats].mean().reset_index()
+    out.insert(2, "n_obs", grouped.size().reset_index(drop=True).to_numpy())
+    return out
+
+
+def baseline_delta_means(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    task: str,
+    baseline_task: str,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject (task mean - baseline mean) for each feature.
+
+    The output is the natural unit for "cognitive delta" (Phenomenon 4) or
+    "writing-task delta" (Phenomenon 5): for each subject, how far does the
+    feature mean during ``task`` move relative to the same subject's mean during
+    ``baseline_task``? Returns one row per subject with columns
+    ``Subject_ID``, ``n_task``, ``n_baseline`` and one ``{feature}__delta``
+    column per feature.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+    means = task_means_per_subject(
+        df, feats,
+        task_filter=[task, baseline_task],
+        subject_col=subject_col,
+        task_col=task_col,
+        headband_col=headband_col,
+    )
+    pivot_means = means.pivot(index=subject_col, columns=task_col, values=feats)
+    if isinstance(pivot_means.columns, pd.MultiIndex):
+        pivot_n = means.pivot(index=subject_col, columns=task_col, values="n_obs")
+    else:
+        raise RuntimeError("Unexpected pivot shape; expected MultiIndex columns")
+    out = pd.DataFrame(index=pivot_means.index)
+    for f in feats:
+        if (f, task) in pivot_means.columns and (f, baseline_task) in pivot_means.columns:
+            out[f"{f}__delta"] = pivot_means[(f, task)] - pivot_means[(f, baseline_task)]
+        else:
+            out[f"{f}__delta"] = np.nan
+    out["n_task"] = pivot_n[task] if task in pivot_n.columns else np.nan
+    out["n_baseline"] = pivot_n[baseline_task] if baseline_task in pivot_n.columns else np.nan
+    return out.reset_index()
+
+
+def within_task_stability_slope(
+    df: pd.DataFrame,
+    feature: str,
+    *,
+    task: str,
+    window_s: float = 10.0,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    time_col: str = "Test_Time",
+    headband_col: str | None = "HeadBandOn",
+    min_points: int = 20,
+) -> pd.DataFrame:
+    """Per-subject slope of rolling-standard-deviation vs time-in-task.
+
+    A negative slope means the signal is *stabilising* over the task (variance
+    shrinks); a positive slope means it is *destabilising*. This is the
+    operationalisation we use in Phenomenon 4 to ask whether subjects whose
+    physiology stabilises during the math task self-report higher focus.
+
+    Returns one row per subject with ``slope`` (1/s units of the rolling std)
+    and ``n_points``.
+    """
+    if feature not in df.columns:
+        raise KeyError(feature)
+    use = df.loc[df[task_col] == task].copy()
+    if headband_col and headband_col in use.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+
+    rows: list[dict] = []
+    for sid, sub in use.groupby(subject_col, sort=False):
+        t = sub[time_col].to_numpy(dtype=float)
+        x = sub[feature].to_numpy(dtype=float)
+        if len(x) < min_points:
+            rows.append({subject_col: sid, "slope": np.nan, "n_points": len(x)})
+            continue
+        t = t - t[0]
+        ser = pd.Series(x).rolling(int(window_s), min_periods=max(3, int(window_s) // 2)).std()
+        m = ser.notna() & np.isfinite(t)
+        if m.sum() < min_points:
+            rows.append({subject_col: sid, "slope": np.nan, "n_points": int(m.sum())})
+            continue
+        slope = float(np.polyfit(t[m], ser[m].to_numpy(), 1)[0])
+        rows.append({subject_col: sid, "slope": slope, "n_points": int(m.sum())})
+    return pd.DataFrame(rows)
+
+
+def lag1_autocorr_per_subject(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    subject_col: str = "Subject_ID",
+    time_col: str = "Test_Time",
+    headband_col: str | None = "HeadBandOn",
+    min_obs: int = 60,
+) -> pd.DataFrame:
+    """Per-subject, per-feature lag-1 (AR(1)) autocorrelation.
+
+    Operationalises emotional inertia (Kuppens, Allen & Sheeber 2010) at the
+    1-Hz physiological scale used in NPFC-Test. Per Gap 2 of the intro doc:
+    inertia is well-documented in clinical questionnaire data but rarely
+    measured second-by-second on physiology.
+
+    Returns long-format frame with columns ``Subject_ID``, ``feature``, ``ar1``,
+    ``n_obs``. Subjects with fewer than ``min_obs`` valid points for a feature
+    return NaN.
+    """
+    feats = [c for c in features if c in df.columns]
+    use = df
+    if headband_col and headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+
+    rows: list[dict] = []
+    for sid, sub in use.groupby(subject_col, sort=False):
+        for f in feats:
+            x = sub[f].to_numpy(dtype=float)
+            x = x[~np.isnan(x)]
+            if len(x) < min_obs or x.std() < 1e-9:
+                rho = float("nan")
+            else:
+                a, b = x[:-1], x[1:]
+                if a.std() < 1e-9 or b.std() < 1e-9:
+                    rho = float("nan")
+                else:
+                    rho = float(np.corrcoef(a, b)[0, 1])
+            rows.append({subject_col: sid, "feature": f, "ar1": rho, "n_obs": len(x)})
+    return pd.DataFrame(rows)
