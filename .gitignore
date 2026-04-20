@@ -20,6 +20,9 @@ build/
 .DS_Store
 .ipynb_checkpoints/
 
+# Cursor local state (plans, etc.)
+.cursor/
+
 # Editors / OS (keep .vscode/ committable for interpreter hints)
 .idea/
 *.swp
