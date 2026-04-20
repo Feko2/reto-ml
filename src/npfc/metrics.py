@@ -472,6 +472,137 @@ def within_task_null_distances(
     return pd.DataFrame(rows)
 
 
+# -----------------------------
+# Phenomena 4 / 5 / 6 — shared aggregation helpers
+# -----------------------------
+#
+# These three phenomena all need the same building block: per-subject mean of a
+# state-vector feature inside a specific task window, optionally expressed as a
+# delta from a baseline task. Centralising the aggregation here keeps the three
+# notebooks comparable (same headband mask, same baseline convention).
+
+def task_means_per_subject(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    task_filter: Iterable[str] | None = None,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject, per-task mean of ``features``.
+
+    Returns long-format frame with columns ``Subject_ID``, ``Task_Num``,
+    ``n_obs``, then one column per feature. EEG features are masked to
+    ``HeadBandOn == 1`` rows when ``headband_col`` is present; autonomic-only
+    callers can pass ``headband_col=None`` to keep all rows.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+    use = df
+    if headband_col and headband_col in df.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    if task_filter is not None:
+        use = use.loc[use[task_col].isin(set(task_filter))]
+    grouped = use.groupby([subject_col, task_col], sort=False)
+    out = grouped[feats].mean().reset_index()
+    out.insert(2, "n_obs", grouped.size().reset_index(drop=True).to_numpy())
+    return out
+
+
+def baseline_delta_means(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    task: str,
+    baseline_task: str,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject (task mean - baseline mean) for each feature.
+
+    The output is the natural unit for "cognitive delta" (Phenomenon 4) or
+    "writing-task delta" (Phenomenon 5): for each subject, how far does the
+    feature mean during ``task`` move relative to the same subject's mean during
+    ``baseline_task``? Returns one row per subject with columns
+    ``Subject_ID``, ``n_task``, ``n_baseline`` and one ``{feature}__delta``
+    column per feature.
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+    means = task_means_per_subject(
+        df, feats,
+        task_filter=[task, baseline_task],
+        subject_col=subject_col,
+        task_col=task_col,
+        headband_col=headband_col,
+    )
+    pivot_means = means.pivot(index=subject_col, columns=task_col, values=feats)
+    if isinstance(pivot_means.columns, pd.MultiIndex):
+        pivot_n = means.pivot(index=subject_col, columns=task_col, values="n_obs")
+    else:
+        raise RuntimeError("Unexpected pivot shape; expected MultiIndex columns")
+    out = pd.DataFrame(index=pivot_means.index)
+    for f in feats:
+        if (f, task) in pivot_means.columns and (f, baseline_task) in pivot_means.columns:
+            out[f"{f}__delta"] = pivot_means[(f, task)] - pivot_means[(f, baseline_task)]
+        else:
+            out[f"{f}__delta"] = np.nan
+    out["n_task"] = pivot_n[task] if task in pivot_n.columns else np.nan
+    out["n_baseline"] = pivot_n[baseline_task] if baseline_task in pivot_n.columns else np.nan
+    return out.reset_index()
+
+
+def within_task_stability_slope(
+    df: pd.DataFrame,
+    feature: str,
+    *,
+    task: str,
+    window_s: float = 10.0,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    time_col: str = "Test_Time",
+    headband_col: str | None = "HeadBandOn",
+    min_points: int = 20,
+) -> pd.DataFrame:
+    """Per-subject slope of rolling-standard-deviation vs time-in-task.
+
+    A negative slope means the signal is *stabilising* over the task (variance
+    shrinks); a positive slope means it is *destabilising*. This is the
+    operationalisation we use in Phenomenon 4 to ask whether subjects whose
+    physiology stabilises during the math task self-report higher focus.
+
+    Returns one row per subject with ``slope`` (1/s units of the rolling std)
+    and ``n_points``.
+    """
+    if feature not in df.columns:
+        raise KeyError(feature)
+    use = df.loc[df[task_col] == task].copy()
+    if headband_col and headband_col in use.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+
+    rows: list[dict] = []
+    for sid, sub in use.groupby(subject_col, sort=False):
+        t = sub[time_col].to_numpy(dtype=float)
+        x = sub[feature].to_numpy(dtype=float)
+        if len(x) < min_points:
+            rows.append({subject_col: sid, "slope": np.nan, "n_points": len(x)})
+            continue
+        t = t - t[0]
+        ser = pd.Series(x).rolling(int(window_s), min_periods=max(3, int(window_s) // 2)).std()
+        m = ser.notna() & np.isfinite(t)
+        if m.sum() < min_points:
+            rows.append({subject_col: sid, "slope": np.nan, "n_points": int(m.sum())})
+            continue
+        slope = float(np.polyfit(t[m], ser[m].to_numpy(), 1)[0])
+        rows.append({subject_col: sid, "slope": slope, "n_points": int(m.sum())})
+    return pd.DataFrame(rows)
+
+
 def lag1_autocorr_per_subject(
     df: pd.DataFrame,
     features: Iterable[str],
