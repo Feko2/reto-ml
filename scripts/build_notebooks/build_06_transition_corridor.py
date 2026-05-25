@@ -132,12 +132,15 @@ We chose these three to span different cognitive axes:
 CORRIDORS = [
     {"label": "meditation → math",
      "task_a": "2.1", "corridor": "2.2", "task_b": "3.1",
+     "name_a": "meditation", "name_b": "math",
      "color_source": "#2b6cb0", "color_target": "#c0392b"},
     {"label": "writing → meditation",
      "task_a": "7.4", "corridor": "7.5", "task_b": "8.1",
+     "name_a": "writing", "name_b": "meditation",
      "color_source": "#c0392b", "color_target": "#2b6cb0"},
-    {"label": "emotional → writing",
+    {"label": "emotional video → writing",
      "task_a": "6.1", "corridor": "6.2", "task_b": "7.1",
+     "name_a": "emotional video", "name_b": "writing",
      "color_source": "#8e44ad", "color_target": "#27ae60"},
 ]
 print(f"Corridors defined: {len(CORRIDORS)}")
@@ -241,8 +244,6 @@ pairs — this is interesting because it shows the old task's fingerprint has
 largely decayed before the new task even starts.
 """),
     ("code", """\
-from npfc.schema import TASK_NUM_LABELS
-
 PHASE_COLORS = {
     'source': '#d6eaf8',
     'corridor': '#fef9e7',
@@ -296,9 +297,9 @@ for ax, corr in zip(axes, CORRIDORS):
     ax.axvspan(target_start, t_max, color=PHASE_COLORS['target'], alpha=0.5, zorder=0)
 
     # Phase labels at top
-    src_label = TASK_NUM_LABELS.get(corr['task_a'], corr['task_a']).replace('_', ' ')
+    src_label = corr['name_a']
     cor_label = 'self-report'
-    tgt_label = TASK_NUM_LABELS.get(corr['task_b'], corr['task_b']).replace('_', ' ')
+    tgt_label = corr['name_b']
 
     y_top = 0.95
     ax.text((t_min + corridor_start) / 2, y_top, src_label,
@@ -311,15 +312,15 @@ for ax, corr in zip(axes, CORRIDORS):
             transform=ax.get_xaxis_transform(), ha='center', va='top',
             fontsize=8, fontstyle='italic', color='#922b21', alpha=0.8)
 
-    # --- Distance curves ---
+    # --- Distance curves (labels use task names for readability) ---
     ax.plot(t, agg['d_source_mean'], color=corr['color_source'], lw=2.2,
-            label='distance to source')
+            label=f'how far from "{src_label}" brain state')
     ax.fill_between(t,
                     agg['d_source_mean'] - agg['d_source_sem'],
                     agg['d_source_mean'] + agg['d_source_sem'],
                     color=corr['color_source'], alpha=0.18)
     ax.plot(t, agg['d_target_mean'], color=corr['color_target'], lw=2.2,
-            label='distance to target')
+            label=f'how far from "{tgt_label}" brain state')
     ax.fill_between(t,
                     agg['d_target_mean'] - agg['d_target_sem'],
                     agg['d_target_mean'] + agg['d_target_sem'],
