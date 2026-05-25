@@ -356,23 +356,30 @@ print(f"Saved to {FIGURES_DIR / 'F6_transition_corridor.png'}")
     ("md", """\
 ## 7. Band-decomposed view (Pair 1: meditation → math)
 
-To make the story clearer, we decompose the full state-vector curve into
-individual frequency bands. This shows *which* neural signals reconfigure
-first — we expect alpha (posterior) to lead, beta/theta (frontal) to follow.
+Which parts of the brain reconfigure fastest? We decompose the full
+state vector into individual frequency bands and plot them on a **single
+normalised axis** (0% = fully arrived at math state, 100% = as far as it
+gets during meditation). This makes it visually obvious which signal
+leads the transition.
+
+Expected order from the literature:
+1. **Alpha** (posterior) — fastest to suppress under cognitive load (~2–5 s)
+2. **Beta/Theta** (frontal) — executive/working-memory recruitment (~5–15 s)
+3. **EDA** (autonomic) — slowest physiological response (~10–20 s)
 """),
     ("code", """\
 # Band subsets for decomposition
 BAND_GROUPS = {
-    'Alpha (TP9/TP10)': [f'Alpha_{ch}_z' for ch in ['TP9', 'TP10']],
-    'Beta (AF7/AF8)':   [f'Beta_{ch}_z' for ch in ['AF7', 'AF8']],
-    'Theta (AF7/AF8)':  [f'Theta_{ch}_z' for ch in ['AF7', 'AF8']],
-    'EDA':              ['EDA_z'],
+    'Alpha posterior (TP9/TP10)': [f'Alpha_{ch}_z' for ch in ['TP9', 'TP10']],
+    'Beta frontal (AF7/AF8)':    [f'Beta_{ch}_z' for ch in ['AF7', 'AF8']],
+    'Theta frontal (AF7/AF8)':   [f'Theta_{ch}_z' for ch in ['AF7', 'AF8']],
+    'EDA (skin conductance)':    ['EDA_z'],
 }
 BAND_COLORS = {
-    'Alpha (TP9/TP10)': '#2b6cb0',
-    'Beta (AF7/AF8)':   '#c0392b',
-    'Theta (AF7/AF8)':  '#27ae60',
-    'EDA':              '#f39c12',
+    'Alpha posterior (TP9/TP10)': '#2b6cb0',
+    'Beta frontal (AF7/AF8)':    '#c0392b',
+    'Theta frontal (AF7/AF8)':   '#27ae60',
+    'EDA (skin conductance)':    '#f39c12',
 }
 
 # Compute per-band adaptation curves for Pair 1
@@ -382,8 +389,7 @@ for band_name, band_feats in BAND_GROUPS.items():
     available = [f for f in band_feats if f in df.columns]
     if not available:
         continue
-    # EDA/autonomic features don't depend on the headband
-    hb_col = None if band_name == 'EDA' else "HeadBandOn"
+    hb_col = None if 'EDA' in band_name else "HeadBandOn"
     bc = adaptation_curve(
         df, available,
         task_a=corr1["task_a"],
@@ -395,16 +401,37 @@ for band_name, band_feats in BAND_GROUPS.items():
         headband_col=hb_col,
     )
     band_curves[band_name] = bc
-    print(f"{band_name:25s}  subjects={bc['Subject_ID'].nunique() if not bc.empty else 0}")
+    print(f"{band_name:35s}  subjects={bc['Subject_ID'].nunique() if not bc.empty else 0}")
 """),
     ("code", """\
-fig, axes = plt.subplots(2, 2, figsize=(14, 8), sharex=True)
-fig.subplots_adjust(hspace=0.35, wspace=0.25)
-axes_flat = axes.flatten()
+fig, ax = plt.subplots(figsize=(12, 6))
 
-for ax, (band_name, bc) in zip(axes_flat, band_curves.items()):
+# Task-phase background shading (same as F6)
+corridor_data_p1 = all_curves[corr1['label']]
+if not corridor_data_p1.empty:
+    corr_phase = corridor_data_p1[corridor_data_p1['phase'] == 'corridor']
+    corridor_start_p1 = corr_phase['t_relative'].min() if not corr_phase.empty else -25
+else:
+    corridor_start_p1 = -25
+
+ax.axvspan(-60, corridor_start_p1, color='#d6eaf8', alpha=0.45, zorder=0)
+ax.axvspan(corridor_start_p1, 0, color='#fef9e7', alpha=0.45, zorder=0)
+ax.axvspan(0, 30, color='#fadbd8', alpha=0.45, zorder=0)
+
+# Phase labels
+ax.text((-60 + corridor_start_p1) / 2, 0.97, 'meditation',
+        transform=ax.get_xaxis_transform(), ha='center', va='top',
+        fontsize=10, fontstyle='italic', color='#2c3e50')
+ax.text((corridor_start_p1 + 0) / 2, 0.97, 'self-report',
+        transform=ax.get_xaxis_transform(), ha='center', va='top',
+        fontsize=10, fontstyle='italic', color='#7d6608')
+ax.text(15, 0.97, 'math',
+        transform=ax.get_xaxis_transform(), ha='center', va='top',
+        fontsize=10, fontstyle='italic', color='#922b21')
+
+# Plot each band normalised to 0-100%
+for band_name, bc in band_curves.items():
     if bc.empty:
-        ax.set_title(band_name)
         continue
     bc = bc.copy()
     bc['t_bin'] = bc['t_relative'].round(0).astype(int)
@@ -415,24 +442,36 @@ for ax, (band_name, bc) in zip(axes_flat, band_curves.items()):
     ).reset_index()
     agg = agg[agg['n'] >= 5]
     t = agg['t_bin'].to_numpy()
+    d = agg['d_target_mean'].to_numpy()
+    sem = agg['d_target_sem'].to_numpy()
+
+    # Normalise: 100% = max distance (farthest from math), 0% = min (arrived)
+    d_max, d_min = d.max(), d.min()
+    if d_max - d_min < 1e-9:
+        continue
+    d_norm = 100 * (d - d_min) / (d_max - d_min)
+    sem_norm = 100 * sem / (d_max - d_min)
 
     color = BAND_COLORS[band_name]
-    ax.plot(t, agg['d_target_mean'], color=color, lw=2)
-    ax.fill_between(t,
-                    agg['d_target_mean'] - agg['d_target_sem'],
-                    agg['d_target_mean'] + agg['d_target_sem'],
-                    color=color, alpha=0.2)
-    ax.axvline(0, color='0.3', ls='--', lw=1)
-    ax.set_title(band_name, fontweight='bold', loc='left')
-    ax.set_ylabel('L2 to target')
+    ax.plot(t, d_norm, color=color, lw=2.5, label=band_name)
+    ax.fill_between(t, d_norm - sem_norm, d_norm + sem_norm,
+                    color=color, alpha=0.12)
 
-for ax in axes_flat[2:]:
-    ax.set_xlabel('Time relative to math onset (s)')
+# Reference lines
+ax.axvline(0, color='0.2', ls='--', lw=1.3)
+ax.axvline(corridor_start_p1, color='0.4', ls=':', lw=1.0)
+ax.axhline(0, color='0.5', ls='-', lw=0.6, alpha=0.5)
 
-fig.suptitle('Band-decomposed convergence to math attractor (meditation → math)',
-             fontsize=12, fontweight='bold')
+ax.set_xlabel('Time relative to math onset (seconds)', fontsize=11)
+ax.set_ylabel('How far from the "math" brain state\\n(0% = arrived, 100% = farthest)', fontsize=11)
+ax.set_ylim(-5, 105)
+ax.legend(loc='upper right', fontsize=10, framealpha=0.9)
+ax.set_title('Which signals reconfigure fastest? (meditation → math)',
+             fontweight='bold', fontsize=12, loc='left')
+
 save_figure(fig, FIGURES_DIR / 'F6b_band_decomposed_meditation_to_math.png')
 plt.show()
+print("Steeper drop = faster reconfiguration toward math state")
 """),
     ("md", """\
 ## 8. Summary and interpretation
