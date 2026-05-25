@@ -228,16 +228,35 @@ for label, curves in all_curves.items():
 ## 6. Figure F6 — Transition corridor adaptation curves
 
 Three-row panel (one per corridor). Each panel shows:
+- Background shading: coloured bands for each task phase (source task,
+  self-report corridor, target task) so the reader immediately sees *where*
+  each cognitive state is active.
 - Blue line: cohort-mean distance to source (should start low, rise)
 - Red line: cohort-mean distance to target (should start high, fall)
 - Shaded region: ±1 SEM across subjects
-- Vertical dashed lines: self-report onset / target task onset
-- Highlighted crossing zone: the cost-of-change moment
+- Green vertical line: median convergence time (when brain "arrives")
+
+Note: the lines converge (cross) during the self-report corridor in some
+pairs — this is interesting because it shows the old task's fingerprint has
+largely decayed before the new task even starts.
 """),
     ("code", """\
+from npfc.schema import TASK_NUM_LABELS
+
+PHASE_COLORS = {
+    'source': '#d6eaf8',
+    'corridor': '#fef9e7',
+    'target': '#fadbd8',
+}
+PHASE_LABELS = {
+    'source': None,
+    'corridor': 'self-report',
+    'target': None,
+}
+
 plt.rcParams['figure.constrained_layout.use'] = False
 fig, axes = plt.subplots(3, 1, figsize=(14, 12), sharex=False)
-fig.subplots_adjust(hspace=0.4, left=0.08, right=0.95, top=0.93, bottom=0.07)
+fig.subplots_adjust(hspace=0.45, left=0.08, right=0.95, top=0.92, bottom=0.07)
 
 for ax, corr in zip(axes, CORRIDORS):
     label = corr["label"]
@@ -256,51 +275,74 @@ for ax, corr in zip(axes, CORRIDORS):
         d_target_sem=('distance_to_target', 'sem'),
         n=('distance_to_source', 'count'),
     ).reset_index()
-    # Only plot where we have reasonable n
     agg = agg[agg['n'] >= 5]
     t = agg['t_bin'].to_numpy()
 
-    ax.plot(t, agg['d_source_mean'], color=corr['color_source'], lw=2,
+    # --- Background task-phase shading ---
+    source_data = curves[curves['phase'] == 'source']
+    corridor_data = curves[curves['phase'] == 'corridor']
+    target_data = curves[curves['phase'] == 'target']
+
+    t_min = t[0] if len(t) > 0 else -60
+    t_max = t[-1] if len(t) > 0 else 30
+    corridor_start = corridor_data['t_relative'].min() if not corridor_data.empty else 0
+    target_start = 0  # by definition
+
+    # Source task region
+    ax.axvspan(t_min, corridor_start, color=PHASE_COLORS['source'], alpha=0.5, zorder=0)
+    # Self-report corridor region
+    ax.axvspan(corridor_start, target_start, color=PHASE_COLORS['corridor'], alpha=0.5, zorder=0)
+    # Target task region
+    ax.axvspan(target_start, t_max, color=PHASE_COLORS['target'], alpha=0.5, zorder=0)
+
+    # Phase labels at top
+    src_label = TASK_NUM_LABELS.get(corr['task_a'], corr['task_a']).replace('_', ' ')
+    cor_label = 'self-report'
+    tgt_label = TASK_NUM_LABELS.get(corr['task_b'], corr['task_b']).replace('_', ' ')
+
+    y_top = 0.95
+    ax.text((t_min + corridor_start) / 2, y_top, src_label,
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=8, fontstyle='italic', color='#2c3e50', alpha=0.8)
+    ax.text((corridor_start + target_start) / 2, y_top, cor_label,
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=8, fontstyle='italic', color='#7d6608', alpha=0.8)
+    ax.text((target_start + t_max) / 2, y_top, tgt_label,
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=8, fontstyle='italic', color='#922b21', alpha=0.8)
+
+    # --- Distance curves ---
+    ax.plot(t, agg['d_source_mean'], color=corr['color_source'], lw=2.2,
             label='distance to source')
     ax.fill_between(t,
                     agg['d_source_mean'] - agg['d_source_sem'],
                     agg['d_source_mean'] + agg['d_source_sem'],
-                    color=corr['color_source'], alpha=0.15)
-    ax.plot(t, agg['d_target_mean'], color=corr['color_target'], lw=2,
+                    color=corr['color_source'], alpha=0.18)
+    ax.plot(t, agg['d_target_mean'], color=corr['color_target'], lw=2.2,
             label='distance to target')
     ax.fill_between(t,
                     agg['d_target_mean'] - agg['d_target_sem'],
                     agg['d_target_mean'] + agg['d_target_sem'],
-                    color=corr['color_target'], alpha=0.15)
+                    color=corr['color_target'], alpha=0.18)
 
-    # Vertical lines for phase boundaries
-    ax.axvline(0, color='0.3', ls='--', lw=1.2, label='target task onset')
-    # Find corridor start (most negative t_relative in corridor phase)
-    corr_data = curves[curves['phase'] == 'corridor']
-    if not corr_data.empty:
-        corridor_start = corr_data['t_relative'].min()
-        ax.axvline(corridor_start, color='0.5', ls=':', lw=1.0,
-                   label='self-report onset')
+    # --- Phase boundary lines ---
+    ax.axvline(target_start, color='0.2', ls='--', lw=1.3)
+    ax.axvline(corridor_start, color='0.4', ls=':', lw=1.0)
 
-    # Mark crossing zone
-    sign = agg['d_source_mean'].to_numpy() - agg['d_target_mean'].to_numpy()
-    crossings = np.where(np.diff(np.sign(sign)))[0]
-    for ci in crossings:
-        ax.axvspan(t[ci] - 1, t[ci] + 1, color='gold', alpha=0.3, zorder=0)
-
-    # Convergence annotation
+    # --- Convergence annotation ---
     if label in conv_results:
         ct = conv_results[label]
         med_ct = ct['convergence_t'].dropna().median()
         if np.isfinite(med_ct):
-            ax.axvline(med_ct, color='green', ls='-', lw=1.5, alpha=0.7)
-            ax.annotate(f'median convergence\\n{med_ct:.0f}s',
-                       xy=(med_ct, ax.get_ylim()[1] * 0.85 if ax.get_ylim()[1] > 0 else 5),
-                       fontsize=8, color='green', ha='left')
+            ax.axvline(med_ct, color='#196f3d', ls='-', lw=2, alpha=0.8)
+            ax.annotate(f'convergence {med_ct:.0f}s',
+                       xy=(med_ct + 0.5, 0.92),
+                       xycoords=('data', 'axes fraction'),
+                       fontsize=9, fontweight='bold', color='#196f3d', ha='left')
 
     ax.set_ylabel('L2 distance\\n(23-feature state vector)')
-    ax.set_title(f'{label}', fontweight='bold', loc='left')
-    ax.legend(loc='upper right', fontsize=8)
+    ax.set_title(f'{label}', fontweight='bold', loc='left', fontsize=12)
+    ax.legend(loc='upper right', fontsize=9, framealpha=0.9)
 
 axes[-1].set_xlabel('Time relative to target-task onset (seconds)')
 fig.suptitle('F6 — Transition corridor: adaptation curves across task boundaries',
