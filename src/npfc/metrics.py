@@ -621,6 +621,7 @@ def adaptation_curve(
     window_s: float = 30.0,
     rolling_s: float = 5.0,
     reference_tail_s: float = 10.0,
+    swap_references: bool = False,
     headband_col: str | None = "HeadBandOn",
 ) -> pd.DataFrame:
     """Per-subject, per-second dual-distance adaptation curve across a task transition.
@@ -631,6 +632,11 @@ def adaptation_curve(
 
     Reference states are defined as the mean state vector over the last
     ``reference_tail_s`` seconds of each task's window.
+
+    If ``swap_references`` is True, the Task_A and Task_B reference centroids are
+    exchanged after estimation (same timeline and t=0 anchor). Use this as a
+    label-permutation null: during the real target task, convergence should not
+    occur quickly if the metric reflects task-specific reconfiguration.
 
     Parameters
     ----------
@@ -647,6 +653,9 @@ def adaptation_curve(
         Rolling-mean window in seconds for smoothing the state vector.
     reference_tail_s : float
         Seconds from end of task used to define the "reference" attractor.
+    swap_references : bool
+        If True, swap ref_a and ref_b before computing distances (reference-label
+        permutation null; timeline unchanged).
 
     Returns
     -------
@@ -689,6 +698,9 @@ def adaptation_curve(
 
         if ref_a is None or ref_b is None:
             continue
+
+        if swap_references:
+            ref_a, ref_b = ref_b, ref_a
 
         window_start = t_a_end - window_s
         window_end = min(t_b_start + window_s, t_b_end)
@@ -781,6 +793,87 @@ def convergence_time(
 
         rows.append({subject_col: sid, "convergence_t": ct})
     return pd.DataFrame(rows)
+
+
+def convergence_onset_separation(
+    curves: pd.DataFrame,
+    *,
+    subject_col: str = "Subject_ID",
+) -> pd.DataFrame:
+    """Per-subject distance gap at target onset (first t_relative >= 0).
+
+    Returns ``gap = distance_to_target - distance_to_source``. Values near zero
+    indicate the two references are equidistant (ambiguous / possible
+    autocorrelation artefact). Negative gap means already closer to target ref.
+    """
+    rows: list[dict] = []
+    for sid, sub in curves.groupby(subject_col, sort=False):
+        post = sub[sub["t_relative"] >= 0].sort_values("t_relative")
+        if post.empty:
+            rows.append({
+                subject_col: sid,
+                "onset_gap": float("nan"),
+                "onset_d_source": float("nan"),
+                "onset_d_target": float("nan"),
+            })
+            continue
+        row0 = post.iloc[0]
+        ds = float(row0["distance_to_source"])
+        dt = float(row0["distance_to_target"])
+        rows.append({
+            subject_col: sid,
+            "onset_gap": dt - ds,
+            "onset_d_source": ds,
+            "onset_d_target": dt,
+        })
+    return pd.DataFrame(rows)
+
+
+def summarise_convergence_null(
+    observed: pd.DataFrame,
+    permuted: pd.DataFrame,
+    *,
+    label: str = "",
+    subject_col: str = "Subject_ID",
+    conv_col: str = "convergence_t",
+) -> dict:
+    """Compare observed vs reference-swapped convergence times.
+
+    Joins subjects present in both frames and reports medians, fraction
+    converging by t=5s, and a paired Wilcoxon test (observed < permuted).
+    """
+    from scipy import stats as scipy_stats
+
+    obs = observed[[subject_col, conv_col]].rename(columns={conv_col: "obs"})
+    perm = permuted[[subject_col, conv_col]].rename(columns={conv_col: "perm"})
+    merged = obs.merge(perm, on=subject_col, how="inner")
+    valid = merged.dropna()
+    out: dict = {"label": label, "n_paired": len(valid)}
+    if valid.empty:
+        out.update({
+            "median_obs": float("nan"),
+            "median_perm": float("nan"),
+            "frac_obs_le_5s": float("nan"),
+            "frac_perm_le_5s": float("nan"),
+            "wilcoxon_p_less": float("nan"),
+        })
+        return out
+
+    obs_v = valid["obs"].to_numpy()
+    perm_v = valid["perm"].to_numpy()
+    out["median_obs"] = float(np.nanmedian(obs_v))
+    out["median_perm"] = float(np.nanmedian(perm_v))
+    out["frac_obs_le_5s"] = float(np.mean(obs_v <= 5.0))
+    out["frac_perm_le_5s"] = float(np.mean(perm_v <= 5.0))
+    if len(valid) >= 5 and not np.allclose(obs_v, perm_v):
+        try:
+            _, p = scipy_stats.wilcoxon(obs_v, perm_v, alternative="less")
+            out["wilcoxon_p_less"] = float(p)
+        except ValueError:
+            out["wilcoxon_p_less"] = float("nan")
+    else:
+        out["wilcoxon_p_less"] = float("nan")
+    return out
 
 
 def anticipatory_slope(

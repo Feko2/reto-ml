@@ -90,6 +90,8 @@ from npfc.preprocessing import (
 from npfc.metrics import (
     adaptation_curve,
     convergence_time,
+    convergence_onset_separation,
+    summarise_convergence_null,
     anticipatory_slope,
 )
 
@@ -199,6 +201,72 @@ for label, curves in all_curves.items():
         print(f"{'':30s}  median={valid.median():.1f}s  "
               f"IQR=[{valid.quantile(0.25):.1f}, {valid.quantile(0.75):.1f}]  "
               f"range=[{valid.min():.1f}, {valid.max():.1f}]")
+"""),
+    ("md", """\
+## 4b. Convergence sanity check — reference-label permutation null
+
+A median convergence of ~1 s can be **suspicious** when slow autonomic channels
+(EDA AR(1)≈0.99, temperature ≈0.997) dominate little movement: both distances
+stay similar and the criterion ``distance_to_target < distance_to_source`` can
+fire without true reconfiguration.
+
+**Null:** recompute curves with **source/target reference centroids swapped**
+(same timeline, same t=0 at real target onset). During the real target task the
+state should stay closer to the *correct* target centroid; with swapped labels,
+fast "convergence" would be a red flag.
+
+We also report **onset separation** (``distance_to_target - distance_to_source``
+at the first post-onset second): values near 0 mean the metric cannot distinguish
+the two references at task onset.
+"""),
+    ("code", """\
+perm_curves = {}
+perm_conv_results = {}
+null_summaries = []
+onset_gaps = {}
+
+for corr in CORRIDORS:
+    label = corr["label"]
+    curves = all_curves.get(label)
+    if curves is None or curves.empty:
+        continue
+
+    pc = adaptation_curve(
+        df, state_cols_z,
+        task_a=corr["task_a"],
+        task_b=corr["task_b"],
+        corridor_task=corr["corridor"],
+        window_s=30.0,
+        rolling_s=5.0,
+        reference_tail_s=10.0,
+        swap_references=True,
+    )
+    perm_curves[label] = pc
+    pct = convergence_time(pc, threshold_mode="stable")
+    perm_conv_results[label] = pct
+
+    obs_ct = conv_results[label]
+    null_summaries.append(summarise_convergence_null(obs_ct, pct, label=label))
+
+    og = convergence_onset_separation(curves)
+    onset_gaps[label] = og
+    gap = og['onset_gap'].dropna()
+    print(f"\\n{label}")
+    print(f"  onset gap (target−source @ t=0): median={gap.median():.3f}  "
+          f"|gap|<0.5: {(gap.abs() < 0.5).mean():.0%} of subjects")
+
+null_df = pd.DataFrame(null_summaries)
+print("\\n--- Observed vs reference-swapped convergence (stable, 5 s) ---")
+for _, row in null_df.iterrows():
+    print(f"{row['label']:30s}  obs median={row['median_obs']:.1f}s  "
+          f"perm median={row['median_perm']:.1f}s  "
+          f"frac≤5s obs={row['frac_obs_le_5s']:.0%} perm={row['frac_perm_le_5s']:.0%}  "
+          f"Wilcoxon p(obs<perm)={row['wilcoxon_p_less']:.4f}")
+    if row['median_perm'] <= 5 and row['median_obs'] <= 5:
+        print(f"{'':30s}  WARNING: fast convergence under BOTH labels — metric may "
+              f"not distinguish reconfiguration from inertia")
+    elif row['median_obs'] <= 5 and row['median_perm'] > 10:
+        print(f"{'':30s}  OK: fast observed only; swap null slower — more plausible")
 """),
     ("md", """\
 ## 5. Anticipatory reconfiguration — does the brain start switching early?
@@ -487,6 +555,11 @@ print("Steeper drop = faster reconfiguration toward math state")
    - Meditation → Math: expected ~5–15 s after math onset.
    - Writing → Meditation: potentially longer (asymmetric switch cost).
    - Emotional → Writing: tests whether affective states decay differently.
+
+   **Sanity check (§4b):** compare observed convergence to a **reference-label
+   swap null** (same timeline, centroids exchanged). Fast convergence under
+   *both* labels suggests the criterion is driven by inertia / equidistant
+   references rather than true task reconfiguration — see printed table.
 
 3. **Anticipatory reconfiguration:** If the late-corridor slope is
    significantly more negative than the early-corridor slope, the brain
