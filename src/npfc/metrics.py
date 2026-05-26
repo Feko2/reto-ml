@@ -603,6 +603,335 @@ def within_task_stability_slope(
     return pd.DataFrame(rows)
 
 
+# -----------------------------
+# Phenomenon 6 — transition corridor adaptation curves
+# -----------------------------
+
+
+def adaptation_curve(
+    df: pd.DataFrame,
+    features: Iterable[str],
+    *,
+    task_a: str,
+    task_b: str,
+    corridor_task: str | None = None,
+    subject_col: str = "Subject_ID",
+    task_col: str = "Task_Num",
+    time_col: str = "Test_Time",
+    window_s: float = 30.0,
+    rolling_s: float = 5.0,
+    reference_tail_s: float = 10.0,
+    swap_references: bool = False,
+    headband_col: str | None = "HeadBandOn",
+) -> pd.DataFrame:
+    """Per-subject, per-second dual-distance adaptation curve across a task transition.
+
+    For the corridor Task_A -> (optional corridor_task) -> Task_B, computes:
+    - distance_to_source: rolling L2 distance to the established Task_A state
+    - distance_to_target: rolling L2 distance to the established Task_B state
+
+    Reference states are defined as the mean state vector over the last
+    ``reference_tail_s`` seconds of each task's window.
+
+    If ``swap_references`` is True, the Task_A and Task_B reference centroids are
+    exchanged after estimation (same timeline and t=0 anchor). Use this as a
+    label-permutation null: during the real target task, convergence should not
+    occur quickly if the metric reflects task-specific reconfiguration.
+
+    Parameters
+    ----------
+    task_a : str
+        Task_Num of the source task (e.g. "2.1" for meditation).
+    task_b : str
+        Task_Num of the target task (e.g. "3.1" for math).
+    corridor_task : str or None
+        If provided, the intermediate task (e.g. self-report "2.2") whose full
+        duration is included in the time-series between A and B.
+    window_s : float
+        Seconds to include from task_a (tail) and task_b (head).
+    rolling_s : float
+        Rolling-mean window in seconds for smoothing the state vector.
+    reference_tail_s : float
+        Seconds from end of task used to define the "reference" attractor.
+    swap_references : bool
+        If True, swap ref_a and ref_b before computing distances (reference-label
+        permutation null; timeline unchanged).
+
+    Returns
+    -------
+    DataFrame with columns: Subject_ID, t_relative (seconds, 0 = start of task_b),
+    distance_to_source, distance_to_target, phase ('source', 'corridor', 'target').
+    """
+    feats = [c for c in features if c in df.columns]
+    if not feats:
+        raise ValueError("No requested features found in df")
+
+    use = df.copy()
+    if headband_col and headband_col in use.columns:
+        use = use.loc[use[headband_col].fillna(0).astype(int) == 1]
+    use = use.sort_values([subject_col, time_col])
+
+    rows: list[dict] = []
+    for sid, sub in use.groupby(subject_col, sort=False):
+        sub = sub.reset_index(drop=True)
+        tasks = sub[task_col].to_numpy()
+        t = sub[time_col].to_numpy(dtype=float)
+        arr = sub[feats].to_numpy(dtype=float)
+
+        mask_a = tasks == task_a
+        mask_b = tasks == task_b
+        if not mask_a.any() or not mask_b.any():
+            continue
+
+        t_a_end = t[mask_a][-1]
+        t_b_start = t[mask_b][0]
+        t_b_end = t[mask_b][-1]
+
+        ref_a_mask = mask_a & (t >= t_a_end - reference_tail_s)
+        ref_a = np.nanmean(arr[ref_a_mask], axis=0) if ref_a_mask.sum() >= 2 else None
+
+        ref_b_tail_start = max(t_b_start + window_s - reference_tail_s, t_b_start + 10.0)
+        ref_b_mask = mask_b & (t >= ref_b_tail_start)
+        if ref_b_mask.sum() < 2:
+            ref_b_mask = mask_b & (t >= t_b_end - reference_tail_s)
+        ref_b = np.nanmean(arr[ref_b_mask], axis=0) if ref_b_mask.sum() >= 2 else None
+
+        if ref_a is None or ref_b is None:
+            continue
+
+        if swap_references:
+            ref_a, ref_b = ref_b, ref_a
+
+        window_start = t_a_end - window_s
+        window_end = min(t_b_start + window_s, t_b_end)
+        w_mask = (t >= window_start) & (t <= window_end)
+
+        t_w = t[w_mask]
+        arr_w = arr[w_mask]
+        tasks_w = tasks[w_mask]
+
+        if len(t_w) < int(rolling_s) + 2:
+            continue
+
+        roll_df = pd.DataFrame(arr_w, columns=feats)
+        rolled = roll_df.rolling(int(rolling_s), min_periods=max(2, int(rolling_s) // 2)).mean()
+        rolled_arr = rolled.to_numpy()
+
+        t_zero = t_b_start
+        for i in range(len(t_w)):
+            rv = rolled_arr[i]
+            if np.any(np.isnan(rv)):
+                continue
+            valid = ~(np.isnan(rv) | np.isnan(ref_a) | np.isnan(ref_b))
+            if valid.sum() < max(1, len(feats) // 4):
+                continue
+            d_source = float(np.sqrt(np.sum((rv[valid] - ref_a[valid]) ** 2)))
+            d_target = float(np.sqrt(np.sum((rv[valid] - ref_b[valid]) ** 2)))
+
+            current_task = tasks_w[i]
+            if current_task == task_a:
+                phase = "source"
+            elif corridor_task and current_task == corridor_task:
+                phase = "corridor"
+            else:
+                phase = "target"
+
+            rows.append({
+                subject_col: sid,
+                "t_relative": float(t_w[i] - t_zero),
+                "distance_to_source": d_source,
+                "distance_to_target": d_target,
+                "phase": phase,
+            })
+
+    return pd.DataFrame(rows)
+
+
+def convergence_time(
+    curves: pd.DataFrame,
+    *,
+    threshold_mode: str = "crossing",
+    subject_col: str = "Subject_ID",
+) -> pd.DataFrame:
+    """Per-subject time at which the brain has 'switched' to the target state.
+
+    Parameters
+    ----------
+    threshold_mode : str
+        - "crossing": first t_relative >= 0 where distance_to_target < distance_to_source
+        - "stable": first t_relative >= 0 where distance_to_target stays below
+          distance_to_source for at least 5 consecutive seconds.
+
+    Returns one row per subject with ``convergence_t`` (seconds after task_b onset).
+    """
+    rows: list[dict] = []
+    for sid, sub in curves.groupby(subject_col, sort=False):
+        post = sub[sub["t_relative"] >= 0].sort_values("t_relative")
+        if post.empty:
+            rows.append({subject_col: sid, "convergence_t": float("nan")})
+            continue
+
+        below = (post["distance_to_target"].to_numpy()
+                 < post["distance_to_source"].to_numpy())
+
+        if threshold_mode == "crossing":
+            idx = np.where(below)[0]
+            ct = float(post["t_relative"].iloc[idx[0]]) if len(idx) > 0 else float("nan")
+        elif threshold_mode == "stable":
+            ct = float("nan")
+            streak = 0
+            for i, b in enumerate(below):
+                if b:
+                    streak += 1
+                    if streak >= 5:
+                        ct = float(post["t_relative"].iloc[i - 4])
+                        break
+                else:
+                    streak = 0
+        else:
+            raise ValueError(f"Unknown threshold_mode: {threshold_mode!r}")
+
+        rows.append({subject_col: sid, "convergence_t": ct})
+    return pd.DataFrame(rows)
+
+
+def convergence_onset_separation(
+    curves: pd.DataFrame,
+    *,
+    subject_col: str = "Subject_ID",
+) -> pd.DataFrame:
+    """Per-subject distance gap at target onset (first t_relative >= 0).
+
+    Returns ``gap = distance_to_target - distance_to_source``. Values near zero
+    indicate the two references are equidistant (ambiguous / possible
+    autocorrelation artefact). Negative gap means already closer to target ref.
+    """
+    rows: list[dict] = []
+    for sid, sub in curves.groupby(subject_col, sort=False):
+        post = sub[sub["t_relative"] >= 0].sort_values("t_relative")
+        if post.empty:
+            rows.append({
+                subject_col: sid,
+                "onset_gap": float("nan"),
+                "onset_d_source": float("nan"),
+                "onset_d_target": float("nan"),
+            })
+            continue
+        row0 = post.iloc[0]
+        ds = float(row0["distance_to_source"])
+        dt = float(row0["distance_to_target"])
+        rows.append({
+            subject_col: sid,
+            "onset_gap": dt - ds,
+            "onset_d_source": ds,
+            "onset_d_target": dt,
+        })
+    return pd.DataFrame(rows)
+
+
+def summarise_convergence_null(
+    observed: pd.DataFrame,
+    permuted: pd.DataFrame,
+    *,
+    label: str = "",
+    subject_col: str = "Subject_ID",
+    conv_col: str = "convergence_t",
+) -> dict:
+    """Compare observed vs reference-swapped convergence times.
+
+    Joins subjects present in both frames and reports medians, fraction
+    converging by t=5s, and a paired Wilcoxon test (observed < permuted).
+    """
+    from scipy import stats as scipy_stats
+
+    obs = observed[[subject_col, conv_col]].rename(columns={conv_col: "obs"})
+    perm = permuted[[subject_col, conv_col]].rename(columns={conv_col: "perm"})
+    merged = obs.merge(perm, on=subject_col, how="inner")
+    valid = merged.dropna()
+    out: dict = {"label": label, "n_paired": len(valid)}
+    if valid.empty:
+        out.update({
+            "median_obs": float("nan"),
+            "median_perm": float("nan"),
+            "frac_obs_le_5s": float("nan"),
+            "frac_perm_le_5s": float("nan"),
+            "wilcoxon_p_less": float("nan"),
+        })
+        return out
+
+    obs_v = valid["obs"].to_numpy()
+    perm_v = valid["perm"].to_numpy()
+    out["median_obs"] = float(np.nanmedian(obs_v))
+    out["median_perm"] = float(np.nanmedian(perm_v))
+    out["frac_obs_le_5s"] = float(np.mean(obs_v <= 5.0))
+    out["frac_perm_le_5s"] = float(np.mean(perm_v <= 5.0))
+    if len(valid) >= 5 and not np.allclose(obs_v, perm_v):
+        try:
+            _, p = scipy_stats.wilcoxon(obs_v, perm_v, alternative="less")
+            out["wilcoxon_p_less"] = float(p)
+        except ValueError:
+            out["wilcoxon_p_less"] = float("nan")
+    else:
+        out["wilcoxon_p_less"] = float("nan")
+    return out
+
+
+def anticipatory_slope(
+    curves: pd.DataFrame,
+    *,
+    late_corridor_s: float = 10.0,
+    early_corridor_s: float = 10.0,
+    subject_col: str = "Subject_ID",
+) -> pd.DataFrame:
+    """Per-subject slope of distance_to_target in late vs early corridor.
+
+    A more negative late slope (compared to early) indicates the brain is
+    already drifting toward the upcoming task before it officially starts.
+
+    Returns one row per subject with early_slope, late_slope, and
+    anticipation_delta (late - early; negative = anticipatory).
+    """
+    rows: list[dict] = []
+    for sid, sub in curves.groupby(subject_col, sort=False):
+        corridor = sub[sub["phase"] == "corridor"].sort_values("t_relative")
+        if len(corridor) < 6:
+            rows.append({
+                subject_col: sid,
+                "early_slope": float("nan"),
+                "late_slope": float("nan"),
+                "anticipation_delta": float("nan"),
+            })
+            continue
+
+        t = corridor["t_relative"].to_numpy(dtype=float)
+        d = corridor["distance_to_target"].to_numpy(dtype=float)
+        t_min, t_max = t[0], t[-1]
+        duration = t_max - t_min
+
+        if duration < early_corridor_s + late_corridor_s:
+            split = t_min + duration / 2
+            early_mask = t <= split
+            late_mask = t > split
+        else:
+            early_mask = t <= t_min + early_corridor_s
+            late_mask = t >= t_max - late_corridor_s
+
+        def _slope(t_seg, d_seg):
+            if len(t_seg) < 3 or np.std(t_seg) < 1e-9:
+                return float("nan")
+            return float(np.polyfit(t_seg, d_seg, 1)[0])
+
+        es = _slope(t[early_mask], d[early_mask])
+        ls = _slope(t[late_mask], d[late_mask])
+        rows.append({
+            subject_col: sid,
+            "early_slope": es,
+            "late_slope": ls,
+            "anticipation_delta": ls - es if np.isfinite(ls) and np.isfinite(es) else float("nan"),
+        })
+    return pd.DataFrame(rows)
+
+
 def lag1_autocorr_per_subject(
     df: pd.DataFrame,
     features: Iterable[str],
