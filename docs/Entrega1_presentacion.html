@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Entrega 1 · Equipo 2 · NPFC-Test Multimodal Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --navy:        #0A1F44;
+    --navy-soft:   #14315F;
+    --gold:        #B8893A;
+    --gold-soft:   #D4AB5A;
+    --cream:       #FAF6EE;
+    --paper:       #F4EFE3;
+    --ink:         #0E1726;
+    --ink-soft:    #4B5366;
+    --line:        #DCD3BD;
+    --rule:        #1c2c4f;
+    --green:       #2F5D45;
+    --burgundy:    #6B2737;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--ink); }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+  .slide {
+    position: absolute; inset: 0;
+    background: var(--cream);
+    padding: 4.5vh 5vw;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(.992);
+    transition: opacity .55s cubic-bezier(.4,0,.2,1), transform .55s cubic-bezier(.4,0,.2,1);
+    display: flex; flex-direction: column;
+  }
+  .slide.active { opacity: 1; pointer-events: auto; transform: scale(1); }
+  .slide.active .reveal   { animation: rise .65s cubic-bezier(.2,.7,.2,1) both; }
+  .slide.active .reveal-2 { animation: rise .65s cubic-bezier(.2,.7,.2,1) .12s both; }
+  .slide.active .reveal-3 { animation: rise .65s cubic-bezier(.2,.7,.2,1) .22s both; }
+  .slide.active .reveal-4 { animation: rise .65s cubic-bezier(.2,.7,.2,1) .32s both; }
+  .slide.active .reveal-5 { animation: rise .65s cubic-bezier(.2,.7,.2,1) .42s both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  /* Universal slide chrome */
+  .slide::before {
+    content: '';
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 6px; background: var(--navy);
+  }
+  .slide-meta {
+    position: absolute; top: 4vh; right: 7vw;
+    display: flex; align-items: center; gap: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .slide-meta .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+  .slide-num {
+    position: absolute; bottom: 4vh; right: 7vw;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--ink-soft);
+    letter-spacing: .1em;
+  }
+  .slide-num strong { color: var(--navy); font-weight: 600; }
+  .kicker {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .22em; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 1.5vh;
+  }
+
+  /* === COVER === */
+  .cover { background: var(--navy); color: var(--cream); padding: 6vh 7vw; }
+  .cover::before { background: var(--gold); }
+  .cover .tec-logo {
+    position: absolute; top: 6vh; right: 7vw;
+    height: 42px; width: auto;
+    filter: brightness(0) invert(1);
+    opacity: .9;
+  }
+  .cover .institution {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .25em; text-transform: uppercase;
+    color: var(--gold-soft); display: flex; align-items: center; gap: 18px;
+    margin-bottom: 8vh; max-width: calc(100% - 200px);
+  }
+  .cover .institution::after {
+    content: ''; flex: 1; height: 1px; background: rgba(212,171,90,.3);
+  }
+  .cover .delivery { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .3em; color: var(--gold); margin-bottom: 1.5vh; }
+  .cover h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 400;
+    font-size: clamp(2.8rem, 6.2vw, 5.4rem);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    margin-bottom: 4.5vh;
+    max-width: 18ch;
+  }
+  .cover h1 em { font-style: italic; color: var(--gold-soft); font-weight: 300; }
+  .cover .subtitle {
+    font-size: 1.18rem; line-height: 1.5; color: rgba(250,246,238,.78); max-width: 64ch;
+    border-left: 2px solid var(--gold); padding-left: 22px; margin-bottom: 6vh;
+  }
+  .cover .meta-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; max-width: 1200px;
+    border-top: 1px solid rgba(212,171,90,.25); padding-top: 4vh;
+  }
+  .cover .meta-grid h4 {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: .22em; text-transform: uppercase;
+    color: var(--gold-soft); margin-bottom: 12px; font-weight: 500;
+  }
+  .cover .meta-grid p { font-size: .92rem; line-height: 1.6; color: rgba(250,246,238,.88); }
+  .cover .meta-grid p strong { color: var(--cream); font-weight: 600; }
+  .cover-bottom {
+    position: absolute; bottom: 4vh; right: 7vw;
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: .25em; color: var(--gold); text-transform: uppercase;
+  }
+
+  /* === Standard slide layout === */
+  .slide h2 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 400;
+    font-size: clamp(2.2rem, 4vw, 3.3rem);
+    letter-spacing: -.02em;
+    line-height: 1.06;
+    color: var(--navy);
+    margin-bottom: 2vh;
+    max-width: 22ch;
+  }
+  .slide h2 em { font-style: italic; color: var(--gold); font-weight: 400; }
+  .slide .lede {
+    font-size: 1.12rem; color: var(--ink-soft); max-width: 68ch; margin-bottom: 3.2vh;
+    line-height: 1.55;
+  }
+
+  .body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+  /* Question hero slide */
+  .hero-question {
+    flex: 1; display: flex; flex-direction: column; justify-content: center;
+    max-width: 1200px;
+  }
+  .hero-question .q {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 300;
+    font-size: clamp(2.6rem, 5vw, 4.4rem);
+    line-height: 1.12; letter-spacing: -.02em; color: var(--navy);
+    max-width: 22ch;
+  }
+  .hero-question .q strong { font-weight: 600; color: var(--navy); }
+  .hero-question .q em { color: var(--gold); font-style: italic; font-weight: 400; }
+  .hero-question .q .or {
+    display: inline-block; font-family: 'JetBrains Mono', monospace;
+    font-size: .55em; letter-spacing: .25em; text-transform: uppercase;
+    color: var(--gold); padding: 4px 12px; border: 1px solid var(--gold);
+    margin: 0 8px; vertical-align: middle; border-radius: 999px;
+  }
+  .hero-question .vs {
+    margin-top: 7vh; display: grid; grid-template-columns: 1fr 1fr; gap: 44px;
+    max-width: 1100px;
+  }
+  .hero-question .vs > div { border-top: 2px solid var(--navy); padding-top: 24px; }
+  .hero-question .vs > div:last-child { border-top-color: var(--gold); }
+  .hero-question .vs h4 {
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .2em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 12px;
+  }
+  .hero-question .vs p { font-size: 1.02rem; color: var(--ink); max-width: 42ch; line-height: 1.55; }
+
+  /* Stat cards */
+  .stat-row { display: flex; gap: 26px; margin: 1.8vh 0 3vh; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 150px; border-top: 2px solid var(--navy); padding: 16px 0 0; }
+  .stat .num {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(2.8rem, 4.6vw, 4rem);
+    font-weight: 500; line-height: 1; color: var(--navy);
+    letter-spacing: -.025em;
+  }
+  .stat .num small { font-size: .42em; color: var(--gold); margin-left: 4px; font-weight: 600; }
+  .stat .lbl {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    letter-spacing: .18em; text-transform: uppercase; color: var(--ink-soft);
+    margin-top: 12px; max-width: 22ch;
+  }
+
+  /* Modalities grid */
+  .modal-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; max-width: 100%; }
+  .modal-card {
+    border: 1px solid var(--line); padding: 22px 24px; background: rgba(255,255,255,.55);
+    border-left: 3px solid var(--navy);
+    display: flex; flex-direction: column;
+  }
+  .modal-card h4 {
+    font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.08rem;
+    color: var(--navy); margin-bottom: 6px;
+  }
+  .modal-card .meta { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gold); letter-spacing: .15em; text-transform: uppercase; margin-bottom: 10px; }
+  .modal-card p { font-size: .85rem; color: var(--ink-soft); line-height: 1.55; }
+
+  /* Frameworks table */
+  .fw-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  .fw-table thead th {
+    text-align: left; font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--ink-soft); padding: 14px 14px; border-bottom: 2px solid var(--navy);
+    font-weight: 600;
+  }
+  .fw-table tbody td {
+    padding: 18px 14px; border-bottom: 1px solid var(--line); vertical-align: top;
+    color: var(--ink); line-height: 1.5;
+  }
+  .fw-table tbody tr:hover { background: rgba(184,137,58,.04); }
+  .fw-table .fw-name {
+    font-family: 'Fraunces', Georgia, serif; font-weight: 600; color: var(--navy);
+    font-size: 1rem; max-width: 16ch;
+  }
+  .fw-table .fw-name span {
+    display: block; font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    color: var(--gold); letter-spacing: .15em; text-transform: uppercase;
+    font-weight: 500; margin-top: 4px;
+  }
+
+  /* Two-column compare */
+  .compare {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 0; flex: 1; min-height: 0;
+    border: 1px solid var(--line);
+  }
+  .compare > div { padding: 32px 38px; display: flex; flex-direction: column; }
+  .compare .left { background: rgba(10,31,68,.04); border-right: 1px solid var(--line); }
+  .compare .right { background: rgba(184,137,58,.05); }
+  .compare h3 {
+    font-family: 'Fraunces', Georgia, serif; font-size: 1.55rem; font-weight: 600;
+    margin-bottom: 10px; line-height: 1.2;
+  }
+  .compare .left h3 { color: var(--navy); }
+  .compare .right h3 { color: var(--gold); }
+  .compare .stance {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .22em;
+    text-transform: uppercase; margin-bottom: 18px;
+  }
+  .compare .left .stance { color: var(--navy); }
+  .compare .right .stance { color: var(--gold); }
+  .compare ul { list-style: none; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+  .compare li {
+    padding: 14px 0; border-top: 1px solid var(--line); font-size: .92rem; line-height: 1.55;
+  }
+  .compare li strong {
+    display: block; color: var(--navy); margin-bottom: 6px; font-size: .8rem;
+    font-family: 'JetBrains Mono', monospace; letter-spacing: .14em; text-transform: uppercase;
+    font-weight: 600;
+  }
+  .compare .right li strong { color: var(--gold); }
+
+  /* Gap cards (2-col layout) */
+  .gaps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 40px; flex: 1; max-width: 1280px; }
+  .gap-card {
+    background: white; border: 1px solid var(--line);
+    padding: 44px 44px 38px; position: relative;
+    display: flex; flex-direction: column;
+    border-top: 3px solid var(--navy);
+  }
+  .gap-card .gap-num {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 6.4rem; font-weight: 300; color: var(--gold);
+    line-height: .9; letter-spacing: -.04em; margin-bottom: 22px;
+  }
+  .gap-card h3 {
+    font-family: 'Fraunces', Georgia, serif; font-size: 1.6rem; font-weight: 600;
+    color: var(--navy); margin-bottom: 20px; line-height: 1.22; max-width: 26ch;
+  }
+  .gap-card p { font-size: 1.02rem; color: var(--ink-soft); line-height: 1.6; flex: 1; }
+  .gap-card .fix {
+    margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line);
+    font-size: .92rem; color: var(--ink); line-height: 1.6;
+  }
+  .gap-card .fix strong {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .22em;
+    text-transform: uppercase; color: var(--gold); display: block; margin-bottom: 8px;
+  }
+
+  /* Phenomena overview grid */
+  .phen-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; flex: 1; min-height: 0; }
+  .phen-card {
+    background: white; border: 1px solid var(--line); padding: 30px 26px;
+    display: flex; flex-direction: column;
+    transition: transform .25s ease, border-color .25s ease;
+    border-top: 3px solid var(--navy);
+  }
+  .phen-card:hover { transform: translateY(-2px); border-top-color: var(--gold); }
+  .phen-card .pn {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .2em;
+    color: var(--gold); margin-bottom: 18px;
+  }
+  .phen-card h4 {
+    font-family: 'Fraunces', Georgia, serif; font-size: 1.18rem; font-weight: 600;
+    color: var(--navy); margin-bottom: 14px; line-height: 1.22;
+  }
+  .phen-card p { font-size: .88rem; line-height: 1.55; color: var(--ink-soft); flex: 1; }
+  .phen-card .pin {
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+    font-family: 'JetBrains Mono', monospace; font-size: .78rem; color: var(--navy);
+    font-weight: 600;
+  }
+
+  /* === Phenomenon detail with figures === */
+  .phen-detail-fig {
+    display: grid; grid-template-columns: 1fr 1.3fr; gap: 36px; flex: 1; min-height: 0;
+  }
+  .phen-detail-fig .left { display: flex; flex-direction: column; min-height: 0; }
+  .phen-detail-fig .left p {
+    font-size: 1rem; color: var(--ink); line-height: 1.6; margin-bottom: 14px;
+  }
+  .phen-detail-fig .left p strong { color: var(--navy); }
+  .phen-detail-fig .right {
+    display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0;
+  }
+  .stacked-figs { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; }
+  .stacked-figs .figure { flex: 1; min-height: 0; }
+
+  .figure {
+    background: white; border: 1px solid var(--line);
+    padding: 14px 18px 12px;
+    display: flex; flex-direction: column; min-height: 0;
+    border-left: 3px solid var(--gold);
+    align-items: center;
+  }
+  .figure img {
+    width: auto; max-width: 100%; height: auto; max-height: 100%;
+    object-fit: contain; object-position: center;
+    display: block; flex: 1; min-height: 0;
+  }
+  .figure .cap {
+    font-family: 'JetBrains Mono', monospace; font-size: 10.5px;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft);
+    margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+    line-height: 1.55; align-self: stretch;
+  }
+  .figure .cap strong { color: var(--gold); }
+
+  .key-stats {
+    display: flex; flex-direction: column; gap: 16px; margin-top: auto;
+    border-top: 1px solid var(--line); padding-top: 18px;
+  }
+  .key-stats .ks .knum {
+    font-family: 'Fraunces', Georgia, serif; font-size: 2.4rem; font-weight: 600;
+    color: var(--navy); line-height: 1; letter-spacing: -.025em; margin-bottom: 6px;
+  }
+  .key-stats .ks .knum small { font-size: .38em; color: var(--gold); margin-left: 6px; font-weight: 600; letter-spacing: .05em; }
+  .key-stats .ks .klbl {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .15em;
+    text-transform: uppercase; color: var(--ink-soft); line-height: 1.45;
+  }
+
+  /* Wide-figure layout: figure on top, text below */
+  .phen-wide-fig { display: flex; flex-direction: column; gap: 20px; flex: 1; min-height: 0; }
+  .phen-wide-fig .figure { flex: 1; min-height: 0; }
+  .phen-wide-fig .below {
+    display: grid; grid-template-columns: 2fr 1fr; gap: 30px; flex: 0 0 auto;
+  }
+  .phen-wide-fig .below p {
+    font-size: .88rem; color: var(--ink); line-height: 1.55;
+  }
+  .phen-wide-fig .below p strong { color: var(--navy); }
+  .phen-wide-fig .below .stat-box {
+    border-left: 3px solid var(--gold); padding-left: 16px;
+  }
+  .phen-wide-fig .below .stat-box .knum {
+    font-family: 'Fraunces', Georgia, serif; font-size: 1.9rem; font-weight: 600;
+    color: var(--navy); line-height: 1; letter-spacing: -.02em; margin-bottom: 6px;
+  }
+  .phen-wide-fig .below .stat-box .knum small { font-size: .42em; color: var(--gold); margin-left: 4px; }
+  .phen-wide-fig .below .stat-box .klbl {
+    font-family: 'JetBrains Mono', monospace; font-size: 9.5px; letter-spacing: .15em;
+    text-transform: uppercase; color: var(--ink-soft); line-height: 1.4;
+  }
+
+  /* Pipeline slide */
+  .pipeline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; flex: 1; }
+  .stage {
+    background: var(--paper); border: 1px solid var(--line); padding: 32px 30px;
+    position: relative; display: flex; flex-direction: column;
+  }
+  .stage::before {
+    content: ''; position: absolute; right: -12px; top: 50%; width: 24px; height: 1px;
+    background: var(--navy); z-index: 2;
+  }
+  .stage:last-child::before { display: none; }
+  .stage::after {
+    content: ''; position: absolute; right: -16px; top: calc(50% - 4px); width: 0; height: 0;
+    border-left: 8px solid var(--navy);
+    border-top: 4px solid transparent; border-bottom: 4px solid transparent; z-index: 2;
+  }
+  .stage:last-child::after { display: none; }
+  .stage .sn {
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .22em;
+    color: var(--gold); margin-bottom: 16px;
+  }
+  .stage h4 {
+    font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.32rem;
+    color: var(--navy); margin-bottom: 16px; line-height: 1.22;
+  }
+  .stage ul { list-style: none; }
+  .stage li {
+    font-size: .92rem; line-height: 1.55; padding: 9px 0 9px 18px; position: relative; color: var(--ink-soft);
+  }
+  .stage li::before {
+    content: ''; position: absolute; left: 0; top: 13px; width: 6px; height: 6px;
+    background: var(--gold); border-radius: 50%;
+  }
+
+  /* Findings slide */
+  .findings { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; flex: 1; }
+  .finding {
+    background: white; border: 1px solid var(--line); padding: 32px 36px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    border-left: 3px solid var(--navy);
+  }
+  .finding:nth-child(2) { border-left-color: var(--gold); }
+  .finding:nth-child(3) { border-left-color: var(--green); }
+  .finding:nth-child(4) { border-left-color: var(--burgundy); }
+  .finding .fnum {
+    font-family: 'Fraunces', Georgia, serif; font-size: 3.6rem; font-weight: 500;
+    line-height: 1; letter-spacing: -.025em; color: var(--navy); margin-bottom: 8px;
+  }
+  .finding .fnum small { font-size: .32em; color: var(--gold); margin-left: 8px; font-weight: 600; }
+  .finding .flbl {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 18px;
+  }
+  .finding p { font-size: .95rem; color: var(--ink); line-height: 1.6; }
+  .finding p strong { color: var(--navy); }
+
+  /* Contribution slide */
+  .contribution { flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 1300px; }
+  .contribution .lead {
+    font-family: 'Fraunces', Georgia, serif; font-weight: 400;
+    font-size: clamp(2.2rem, 3.8vw, 3.4rem); line-height: 1.18; color: var(--navy);
+    max-width: 26ch; margin-bottom: 5.5vh; letter-spacing: -.02em;
+  }
+  .contribution .lead em { color: var(--gold); font-style: italic; }
+  .either-or { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .either-or > div { border-top: 2px solid var(--navy); padding-top: 24px; }
+  .either-or > div:last-child { border-top-color: var(--gold); }
+  .either-or h4 {
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .22em;
+    text-transform: uppercase; margin-bottom: 16px;
+  }
+  .either-or > div:first-child h4 { color: var(--navy); }
+  .either-or > div:last-child h4 { color: var(--gold); }
+  .either-or h5 {
+    font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.42rem;
+    color: var(--ink); margin-bottom: 14px; line-height: 1.25;
+  }
+  .either-or p { font-size: 1rem; color: var(--ink-soft); line-height: 1.6; }
+
+  /* References */
+  .refs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 44px; flex: 1; align-content: start; }
+  .refs p {
+    font-size: .82rem; color: var(--ink-soft); line-height: 1.5; padding: 9px 0;
+    border-top: 1px solid var(--line); padding-left: 0; text-indent: -1.2em; margin-left: 1.2em;
+  }
+  .refs p strong { color: var(--navy); font-weight: 600; }
+
+  /* Pull quote */
+  .pull-quote {
+    font-family: 'Fraunces', Georgia, serif; font-size: 1.65rem; font-style: italic;
+    color: var(--navy); border-left: 3px solid var(--gold); padding-left: 28px;
+    max-width: 60ch; margin: 24px 0; line-height: 1.4; font-weight: 400;
+  }
+
+  /* Controls */
+  .controls {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    background: rgba(255,255,255,.85); backdrop-filter: blur(10px);
+    padding: 7px 16px; border-radius: 999px; border: 1px solid var(--line);
+    box-shadow: 0 4px 24px rgba(10,31,68,.08);
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .1em;
+    z-index: 50;
+  }
+  .controls button {
+    background: none; border: none; cursor: pointer; padding: 4px 8px;
+    color: var(--navy); font-size: 14px; font-weight: 600; transition: color .15s;
+  }
+  .controls button:hover { color: var(--gold); }
+  .controls .counter { color: var(--ink-soft); min-width: 56px; text-align: center; }
+  .controls .counter strong { color: var(--navy); font-weight: 600; }
+
+  .progress {
+    position: fixed; top: 0; left: 0; height: 2px; background: var(--gold);
+    width: 0%; transition: width .3s ease; z-index: 100;
+  }
+
+  /* === Dynamic motion === */
+
+  /* Pulsing gold dot in slide-meta */
+  @keyframes pulse-dot {
+    0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(184,137,58,.5); }
+    50%      { transform: scale(1.4); opacity: .7; box-shadow: 0 0 0 6px rgba(184,137,58,0); }
+  }
+  .slide-meta .dot { animation: pulse-dot 2.6s ease-in-out infinite; }
+
+  /* Animated kicker underline */
+  .kicker { position: relative; padding-bottom: 8px; }
+  .kicker::after {
+    content: ''; position: absolute; left: 0; bottom: 0;
+    width: 0; height: 1px; background: var(--gold);
+  }
+  .slide.active .kicker::after {
+    animation: kicker-line .9s cubic-bezier(.2,.7,.2,1) .4s forwards;
+  }
+  @keyframes kicker-line { to { width: 60px; } }
+
+  /* Hover lift on all card-style elements */
+  .gap-card, .modal-card, .finding, .stage, .figure {
+    transition: transform .3s cubic-bezier(.2,.7,.2,1), box-shadow .3s ease, border-color .3s ease;
+  }
+  .gap-card:hover, .modal-card:hover, .finding:hover, .stage:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(10,31,68,.08);
+    border-color: rgba(184,137,58,.35);
+  }
+  .figure:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px rgba(10,31,68,.08);
+  }
+
+  /* Existing phen-card hover override (stronger) */
+  .phen-card { box-shadow: 0 1px 0 rgba(10,31,68,.04); }
+  .phen-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 32px rgba(10,31,68,.1);
+  }
+
+  /* Numbers fade in elegantly */
+  @keyframes num-soft-in { from { opacity: 0; } to { opacity: 1; } }
+  .slide.active .num,
+  .slide.active .fnum,
+  .slide.active .knum,
+  .slide.active .gap-num,
+  .slide.active .stat .lbl,
+  .slide.active .finding .flbl,
+  .slide.active .key-stats .klbl {
+    animation: num-soft-in .9s ease both;
+  }
+
+  /* Progress bar with gold glow */
+  .progress { box-shadow: 0 0 8px rgba(184,137,58,.5); }
+
+  /* Cover background subtle gradient drift */
+  .cover {
+    background: linear-gradient(135deg, #0A1F44 0%, #122B5C 50%, #0A1F44 100%);
+    background-size: 200% 200%;
+    animation: cover-drift 22s ease-in-out infinite;
+  }
+  @keyframes cover-drift {
+    0%, 100% { background-position: 0% 0%; }
+    50%      { background-position: 100% 100%; }
+  }
+
+  /* Tec logo elegant entry */
+  .cover .tec-logo {
+    animation: logo-fade 1.4s cubic-bezier(.2,.7,.2,1) .6s both;
+  }
+  @keyframes logo-fade {
+    from { opacity: 0; transform: translateY(-6px); }
+    to   { opacity: .9; transform: none; }
+  }
+
+  /* Smooth controls fade-in */
+  .controls { animation: controls-rise .8s cubic-bezier(.2,.7,.2,1) .4s both; }
+  @keyframes controls-rise {
+    from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+    to   { opacity: 1; transform: translateX(-50%); }
+  }
+
+  @media print {
+    html, body { overflow: visible; height: auto; background: white; }
+    .deck { height: auto; }
+    .slide {
+      position: relative; opacity: 1 !important; pointer-events: auto;
+      page-break-after: always; height: 100vh; width: 100vw;
+      transform: none !important;
+    }
+    .controls, .progress { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="progress" id="progress"></div>
+<div class="deck" id="deck">
+
+  <!-- 01. COVER -->
+  <section class="slide cover active">
+    <img class="tec-logo" src="Entrega1_assets/tec_logo.png" alt="Tec de Monterrey" />
+    <div class="institution reveal">
+      <span>Tecnológico de Monterrey</span>
+      <span>·</span>
+      <span>Campus Monterrey</span>
+    </div>
+    <div class="delivery reveal">Entrega 01 · Equipo 02</div>
+    <h1 class="reveal-2">Do task transitions trigger <em>abrupt</em> state changes — or just continuity?</h1>
+    <p class="subtitle reveal-3">A preliminary investigation of the multimodal NPFC-Test dataset, asking whether the boundary structure that MMLA models rely on as ground truth is empirically real.</p>
+
+    <div class="meta-grid reveal-4">
+      <div>
+        <h4>Course</h4>
+        <p>Desarrollo de aplicaciones avanzadas de ciencias computacionales <strong>(Gpo 504)</strong></p>
+      </div>
+      <div>
+        <h4>Faculty</h4>
+        <p><strong>Mauricio González Soto</strong>, Maria Torcoroma Benavides Robles, Lorena Beatriz Martínez Elizalde, Francisco Javier Peña Martínez</p>
+      </div>
+      <div>
+        <h4>Team</h4>
+        <p><strong>Equipo 2</strong> — Alejandro Barrera Bejarano, Ana Paula Figueroa Tardáguila, Felipe de Jesús Ramos Santos, Liam Amaury Medina Vizcaino, Regina Cavazos Valdés</p>
+      </div>
+      <div>
+        <h4>Submitted</h4>
+        <p><strong>19 April 2026</strong><br/>Preliminary Research Paper</p>
+      </div>
+    </div>
+    <div class="cover-bottom">Slide 01 / 17</div>
+  </section>
+
+  <!-- 02. RESEARCH QUESTION -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 01 · Research Question</span></div>
+    <div class="kicker reveal">The Question</div>
+    <div class="hero-question">
+      <p class="q reveal-2">Do transitions between task types trigger <strong>abrupt reconfigurations</strong> of the multimodal state, <span class="or">or</span> do participants exhibit <em>continuity and carry-over</em> across successive tasks?</p>
+
+      <div class="vs reveal-3">
+        <div>
+          <h4>Hypothesis A — Discrete</h4>
+          <p>Pekrun (2006), Sweller (1988), Kreibig (2010): each task switch produces a new emotional / cognitive state with detectable physiological reorganization at the boundary.</p>
+        </div>
+        <div>
+          <h4>Hypothesis B — Continuous</h4>
+          <p>Kuppens et al. (2010), Barrett (2017): emotional inertia and continuous core affect dominate; transitions look like smooth trajectories, not state switches.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>02</strong> / 17</div>
+  </section>
+
+  <!-- 03. THE HIDDEN ASSUMPTION -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 02 · Context</span></div>
+    <div class="kicker reveal">A blind spot in MMLA</div>
+    <h2 class="reveal-2">A shared assumption <em>hiding in plain sight</em>.</h2>
+    <p class="lede reveal-3">Multimodal Learning Analytics has built increasingly accurate classifiers on top of one untested premise: that when researchers label block A as <em>cognitive</em> and block B as <em>emotional</em>, the participant's internal state actually switches at that boundary.</p>
+
+    <div class="body reveal-4">
+      <p class="pull-quote">"Whether physiological and neural signals reorganize abruptly at task transitions, or instead drift continuously in ways that cross-cut the task schedule, has not been directly tested."</p>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin-top: 4vh; max-width: 1200px;">
+        <div style="border-top: 2px solid var(--navy); padding-top: 18px;">
+          <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .22em; color: var(--gold); text-transform: uppercase; margin-bottom: 12px;">The pattern</h4>
+          <p style="font-size: 1rem; color: var(--ink); line-height: 1.6;">Supervised MMLA models train on task labels and validate against them. Accuracy is then read as evidence of meaningful transitions — but the inference is circular.</p>
+        </div>
+        <div style="border-top: 2px solid var(--navy); padding-top: 18px;">
+          <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .22em; color: var(--gold); text-transform: uppercase; margin-bottom: 12px;">The cost</h4>
+          <p style="font-size: 1rem; color: var(--ink); line-height: 1.6;">If labels do not index real states, every accuracy figure in the literature must be re-interpreted. Performance becomes a measure of signal–schedule correlation, not of psychological reality.</p>
+        </div>
+        <div style="border-top: 2px solid var(--gold); padding-top: 18px;">
+          <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .22em; color: var(--gold); text-transform: uppercase; margin-bottom: 12px;">Our angle</h4>
+          <p style="font-size: 1rem; color: var(--ink); line-height: 1.6;">Treat the label-to-state correspondence as the research question — not as an axiom. Use unsupervised methods. Reserve task labels for evaluation only.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>03</strong> / 17</div>
+  </section>
+
+  <!-- 04. NPFC-TEST DATASET -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 03 · The Dataset</span></div>
+    <div class="kicker reveal">NPFC-Test · Morán-Mirabal (2025)</div>
+    <h2 class="reveal-2">A naturalistic, <em>boundary-free</em> multimodal protocol.</h2>
+    <p class="lede reveal-3">Collected at the Institute for the Future of Education, Tec de Monterrey. No resting periods between sections — any persisting emotion comes from the participant, not from a structural gap in the protocol.</p>
+
+    <div class="stat-row reveal-4">
+      <div class="stat"><div class="num">41</div><div class="lbl">Participants</div></div>
+      <div class="stat"><div class="num">22</div><div class="lbl">Consecutive task sections</div></div>
+      <div class="stat"><div class="num">20<small>min</small></div><div class="lbl">Continuous protocol duration</div></div>
+      <div class="stat"><div class="num">1<small>Hz</small></div><div class="lbl">Aligned sampling rate</div></div>
+      <div class="stat"><div class="num">~48k</div><div class="lbl">Observations across modalities</div></div>
+    </div>
+
+    <div class="body reveal-5">
+      <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .2em; color: var(--gold); text-transform: uppercase; margin: 1vh 0 1.5vh;">Four parallel modalities</h4>
+      <div class="modal-grid">
+        <div class="modal-card">
+          <div class="meta">EEG</div>
+          <h4>Muse 2 Headband</h4>
+          <p>Frontal &amp; posterior electrodes — Alpha, Beta, Theta bands at AF7/AF8/TP9/TP10. Filtered by HeadBandOn.</p>
+        </div>
+        <div class="modal-card">
+          <div class="meta">Autonomic Physiology</div>
+          <h4>Empatica EmbracePlus</h4>
+          <p>Electrodermal Activity (EDA), Blood Volume Pulse (BVP), skin temperature — wrist-worn continuous capture.</p>
+        </div>
+        <div class="modal-card">
+          <div class="meta">Facial Coding</div>
+          <h4>Azure Kinect</h4>
+          <p>Two algorithms in parallel — ResMaskNet (continuous 7-emotion probabilities) and SVM (discrete dominant label).</p>
+        </div>
+        <div class="modal-card">
+          <div class="meta">Subjective Report</div>
+          <h4>Likert Self-Report</h4>
+          <p>Valence, arousal &amp; focus — sampled once per task block. Cannot capture transition dynamics.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>04</strong> / 17</div>
+  </section>
+
+  <!-- 05. THEORETICAL FRAMEWORKS TABLE -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 04 · Theory</span></div>
+    <div class="kicker reveal">Five frameworks · five predictions</div>
+    <h2 class="reveal-2">Theoretical positioning of <em>task-type transitions</em>.</h2>
+    <p class="lede reveal-3">Each framework predicts something specific about what should happen at a boundary — and each maps to a concrete subset of NPFC-Test variables.</p>
+
+    <div class="body reveal-4" style="overflow: auto;">
+      <table class="fw-table">
+        <thead>
+          <tr>
+            <th style="width: 17%;">Framework</th>
+            <th style="width: 30%;">Prediction at transitions</th>
+            <th style="width: 28%;">Key NPFC-Test variables</th>
+            <th style="width: 25%;">Recognized limitation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="fw-name">Control-Value Theory<span>Pekrun · 2006</span></td>
+            <td>Each switch triggers re-appraisal of control &amp; value, producing a new emotional state at the boundary.</td>
+            <td>Selfreport_valence / arousal; ResMaskNet probabilities per block.</td>
+            <td>Self-reports sampled only at block end — cannot capture the transition itself.</td>
+          </tr>
+          <tr>
+            <td class="fw-name">Cognitive Load Theory<span>Sweller 1988 · Paas &amp; van Merriënboer 1994</span></td>
+            <td>High-vs-low load transitions should produce measurable autonomic shifts; cardiovascular sensitivity limited.</td>
+            <td>EDA, BVP→HR, Alpha/Beta around math task vs adjacent sections.</td>
+            <td>No way to separate intrinsic vs extraneous load from physiology alone.</td>
+          </tr>
+          <tr>
+            <td class="fw-name">Autonomic Specificity vs Constructed Emotion<span>Kreibig 2010 · Barrett 2017</span></td>
+            <td>Kreibig: discrete shifts → detectable autonomic reorganization. Barrett: continuous core affect → no abrupt reorganization at categorical labels.</td>
+            <td>EDA, BVP, Temperature; ResMaskNet 7-emotion probabilities across all 22 sections.</td>
+            <td>Autonomic responses take 10–30 s to stabilize → boundary detection ambiguous at 1 Hz.</td>
+          </tr>
+          <tr>
+            <td class="fw-name">Emotional Inertia<span>Kuppens, Allen &amp; Sheeber · 2010</span></td>
+            <td>High lag-1 autocorrelation means affective state carries over across boundaries regardless of new task demand.</td>
+            <td>EDA, Temperature, valence/arousal/focus as continuous time series across Test_Time.</td>
+            <td>Construct validated on daily mood ratings — physiology-scale applicability is theoretically motivated, not yet tested.</td>
+          </tr>
+          <tr>
+            <td class="fw-name">Multimodal Learning Analytics<span>Blikstein &amp; Worsley 2016 · Sharma &amp; Giannakos 2020</span></td>
+            <td>Task labels are valid ground truth; modalities capture complementary dimensions of the same state which reorganizes at task changes.</td>
+            <td>Cross-modal convergence/divergence at all 22 boundaries × 41 subjects across EEG, EDA, BVP, face, self-report.</td>
+            <td>Label-to-state correspondence is assumed, never tested against unsupervised boundary detection.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="slide-num"><strong>05</strong> / 17</div>
+  </section>
+
+  <!-- 06. DISCRETE vs CONTINUOUS -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 04 · Theory</span></div>
+    <div class="kicker reveal">Two camps</div>
+    <h2 class="reveal-2">Discrete states <em>vs</em> continuous trajectories.</h2>
+    <p class="lede reveal-3">Both readings are theoretically respectable. The literature has produced no direct, unsupervised empirical test that decides between them in a naturalistic MMLA protocol.</p>
+
+    <div class="body reveal-4">
+      <div class="compare">
+        <div class="left">
+          <div class="stance">Camp A · States are discrete</div>
+          <h3>Internal states switch at task boundaries.</h3>
+          <ul>
+            <li><strong>Pekrun (2006)</strong>Achievement emotions follow appraisal — change the task, change the appraisal, change the emotion.</li>
+            <li><strong>Sweller (1988)</strong>Working-memory demands are intrinsic to the task; load reorganizes when the task changes.</li>
+            <li><strong>Kreibig (2010)</strong>Each discrete emotion has a recognizable autonomic fingerprint. Transitions are detectable.</li>
+            <li><strong>MMLA mainstream</strong>Supervised classifiers reach 75%+ on task labels — read as evidence of real state changes.</li>
+          </ul>
+        </div>
+        <div class="right">
+          <div class="stance">Camp B · States are continuous</div>
+          <h3>Affect drifts; transitions blur into trajectories.</h3>
+          <ul>
+            <li><strong>Kuppens et al. (2010)</strong>Emotional inertia: present state predicts near-future state more than any new stimulus does.</li>
+            <li><strong>Barrett (2017)</strong>Physiological arousal is a continuous dimension of core affect, not discrete categories.</li>
+            <li><strong>Cowen et al. (2024)</strong>Strong agreement between subjective report and face — but weak alignment with autonomic signals.</li>
+            <li><strong>Methodological consequence</strong>Without rest periods, residual activation from task <em>n</em> persists into <em>n+1</em>, blurring boundaries.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>06</strong> / 17</div>
+  </section>
+
+  <!-- 07. TWO GAPS -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 05 · Identified Gaps</span></div>
+    <div class="kicker reveal">What the literature has not done</div>
+    <h2 class="reveal-2">Two empirical gaps <em>this study addresses</em>.</h2>
+    <p class="lede reveal-3">Two methodological holes that no published MMLA study has filled — both prevent the field from answering its own foundational question with the tools currently in use.</p>
+
+    <div class="body reveal-4">
+      <div class="gaps">
+        <div class="gap-card">
+          <div class="gap-num">01</div>
+          <h3>The ground-truth assumption has never been tested unsupervised.</h3>
+          <p>Every study reviewed in Sharma &amp; Giannakos (2020) trains on task labels and validates against them. No published work applies an unsupervised change-point detector to a naturalistic MMLA protocol and only afterwards compares against the schedule — yet that is exactly what is needed to test the assumption independently.</p>
+          <div class="fix">
+            <strong>Our move</strong>
+            Apply Cabrieto et al. (2017) correlation-change detection without label access during fitting; reserve task labels exclusively for post-hoc evaluation.
+          </div>
+        </div>
+        <div class="gap-card">
+          <div class="gap-num">02</div>
+          <h3>Inertia has never been measured at the second-by-second physiological scale in education.</h3>
+          <p>Kuppens et al. (2010) operationalized inertia using daily mood ratings in clinical populations. The leap to 1 Hz EDA and EEG in healthy university students during a 20-minute assessment is not obvious and has never been made empirically — the two timescales could behave very differently.</p>
+          <div class="fix">
+            <strong>Our move</strong>
+            Compute modality-specific lag-1 autocorrelation across all 41 subjects; test whether it predicts carry-over magnitude at task boundaries.
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>07</strong> / 17</div>
+  </section>
+
+  <!-- 08. PHENOMENA OVERVIEW -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 06 · Preliminary Findings</span></div>
+    <div class="kicker reveal">Five empirical phenomena</div>
+    <h2 class="reveal-2">What the data <em>already</em> shows.</h2>
+    <p class="lede reveal-3">Each phenomenon below challenges, in a different way, the discrete-state assumption that MMLA has built its models on.</p>
+
+    <div class="body reveal-4">
+      <div class="phen-grid">
+        <div class="phen-card">
+          <div class="pn">Phenomenon 01</div>
+          <h4>Modalities desynchronize.</h4>
+          <p>EDA, facial non-neutrality and frontal alpha do not move in tight synchrony around task onsets. Cohort-mean lag profile peaks near zero with broad subject-level variability.</p>
+          <div class="pin">No canonical lag</div>
+        </div>
+        <div class="phen-card">
+          <div class="pn">Phenomenon 02</div>
+          <h4>Facial algorithms disagree.</h4>
+          <p>ResMaskNet vs SVM disagree on the dominant emotion in a median 69.1% of valid face frames per subject — the disagreement is structured, not random.</p>
+          <div class="pin">Structured, not random</div>
+        </div>
+        <div class="phen-card">
+          <div class="pn">Phenomenon 03</div>
+          <h4>Suppressors exist.</h4>
+          <p>Some subjects show flat faces (high ResMaskNet neutrality) while EDA and self-reported arousal are high — internal affect without outward display.</p>
+          <div class="pin">Present but rare</div>
+        </div>
+        <div class="phen-card">
+          <div class="pn">Phenomenon 04</div>
+          <h4>Math: cohort yes, subject no.</h4>
+          <p>Posterior alpha drops, frontal beta rises, EDA rises — Klimesch signature at cohort level. Low- and high-focus subjects overlap heavily individually.</p>
+          <div class="pin">Aggregate ≠ individual</div>
+        </div>
+        <div class="phen-card">
+          <div class="pn">Phenomenon 05</div>
+          <h4>Writing blurs emotion.</h4>
+          <p>Love, hate, anger writing are more similar than different. EDA increases monotonically — but order confound prevents clean attribution.</p>
+          <div class="pin">Content vs cognition</div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>08</strong> / 17</div>
+  </section>
+
+  <!-- 09. PHENOMENON 1 — MODALITY ASYNCHRONY -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Phenomenon 01 · Modality Asynchrony</span></div>
+    <div class="kicker reveal">Phenomenon 01</div>
+    <h2 class="reveal-2">Channels operate on <em>different timescales</em>.</h2>
+
+    <div class="body reveal-3">
+      <div class="phen-detail-fig">
+        <div class="left">
+          <p>Strict same-second synchrony was an unlikely default. EDA is a slow autonomic measure (responses unfold seconds after the eliciting event), whereas cortical changes emerge in fractions of a second and facial expression can shift in milliseconds (Dawson et al., 2007; Boucsein, 2012).</p>
+          <p>The cohort-level test for the prediction that EDA should lag frontal alpha by 2–3 seconds yielded <strong>no evidence in the predicted direction</strong>. The cohort-mean lag profile peaked at <strong>−7 s with r = +0.003</strong>.</p>
+          <p style="font-size: .82rem; color: var(--ink-soft); margin-top: 8px;">Subject-level argmax lag distributions are broad, with substantial between-subject variability. The data do not support a clean, stable temporal ordering.</p>
+
+          <div class="key-stats">
+            <div class="ks">
+              <div class="knum">+0.003<small>r</small></div>
+              <div class="klbl">Cohort-mean correlation at the predicted lag</div>
+            </div>
+            <div class="ks">
+              <div class="knum">W = 244<small>p = 0.968</small></div>
+              <div class="klbl">Wilcoxon signed-rank · n = 38 subjects</div>
+            </div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="stacked-figs">
+            <div class="figure">
+              <img src="Entrega1_assets/fig1a_event_aligned.png" alt="Figure 1A — event-aligned EDA, facial non-neutral, frontal alpha for 3 exemplar subjects" />
+              <div class="cap"><strong>Fig 1A</strong> — Event-aligned overlay (3 exemplar subjects) around onset of task 6.1: EDA (z), facial non-neutral, frontal Alpha (z). Channels do not move in tight synchrony.</div>
+            </div>
+            <div class="figure">
+              <img src="Entrega1_assets/fig1b_lag_histogram.png" alt="Figure 1B — per-subject argmax lag across the cohort" />
+              <div class="cap"><strong>Fig 1B</strong> — Per-subject argmax lag vs the Dawson 2–3 s prediction (gray). Distributions are broad; cohort-mean profile near zero across the lag window.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>09</strong> / 17</div>
+  </section>
+
+  <!-- 10. PHENOMENON 2 — FACIAL DISAGREEMENT -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Phenomenon 02 · Facial Algorithm Disagreement</span></div>
+    <div class="kicker reveal">Phenomenon 02</div>
+    <h2 class="reveal-2">ResMaskNet and SVM <em>disagree systematically</em>.</h2>
+
+    <div class="body reveal-3">
+      <div class="phen-detail-fig">
+        <div class="left">
+          <p>We asked whether disagreements between ResMaskNet (continuous emotion probabilities) and the SVM (discrete class decisions) behave like random noise or show structured, interpretable patterns across people, tasks and self-report alignment.</p>
+          <p>For each detected face frame we built a 7×7 cross-tabulation: rows = ResMaskNet argmax, columns = SVM argmax. Row-normalisation reads each row as: <em>given ResMaskNet's top class, what fraction of the time does SVM agree?</em></p>
+          <p>The disagreement is <strong>structured, not random</strong>. ResMaskNet's <em>disgust</em> maps to SVM <em>anger</em> 65% of the time. <em>Fear</em> and <em>surprise</em> spread broadly across SVM classes. Stable substitution patterns appear across all classes.</p>
+
+          <div class="key-stats">
+            <div class="ks">
+              <div class="knum">69.1<small>%</small></div>
+              <div class="klbl">Median per-subject disagreement on the dominant emotion label</div>
+            </div>
+            <div class="ks">
+              <div class="knum">~73<small>%</small></div>
+              <div class="klbl">Disagreement rate during writing &amp; concentration-video tasks</div>
+            </div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="figure" style="flex: 1;">
+            <img src="Entrega1_assets/fig2_confusion_matrix.png" alt="Figure 2 — global confusion matrix between ResMaskNet and SVM, row-normalised" />
+            <div class="cap"><strong>Fig 2.1</strong> — Row-normalised confusion: ResMaskNet argmax (rows) × SVM argmax (columns) on all valid face frames. Diagonal = agreement; off-diagonal mass = systematic substitution.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>10</strong> / 17</div>
+  </section>
+
+  <!-- 11. PHENOMENON 3 — EXPRESSIVE SUPPRESSION -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Phenomenon 03 · Expressive Suppression</span></div>
+    <div class="kicker reveal">Phenomenon 03</div>
+    <h2 class="reveal-2">A flat face <em>doesn't mean</em> a flat body.</h2>
+
+    <div class="body reveal-3">
+      <div class="phen-detail-fig">
+        <div class="left">
+          <p>For each subject we asked: <em>does the face look emotionally flat while the body looks worked up?</em> We used ResMaskNet's neutral channel as a flat-face index, EDA (z-scored within person) as an autonomic stress index, and the post-video arousal rating as the subjective anchor.</p>
+          <p>A subject sitting in the <strong>upper-right</strong> (high neutrality + high EDA) while reporting high arousal is a "suppressor": <em>internal affect without outward display</em>.</p>
+          <p>Possible suppressor cases <strong>are present but do not dominate</strong> the sample. Most importantly, the scatter is <strong>not concentrated along a single diagonal trend</strong> — facial neutrality and autonomic arousal are not strongly coupled in any simple way during the emotional video.</p>
+
+          <div class="key-stats">
+            <div class="ks">
+              <div class="knum">0.866</div>
+              <div class="klbl">Mean per-subject dissociation between self-reported valence and facial display (0–1, higher = weaker correspondence)</div>
+            </div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="figure" style="flex: 1;">
+            <img src="Entrega1_assets/fig3_suppressor_quadrant.png" alt="Figure 3B — suppressor quadrant scatter during emotional video task 6.1" />
+            <div class="cap"><strong>Fig 3B</strong> — Suppressor quadrant during emotional video (task 6.1). X = mean facial neutrality, Y = mean EDA z-score, colour = post-video self-reported arousal. Upper-right quadrant marks candidate suppressors.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>11</strong> / 17</div>
+  </section>
+
+  <!-- 12. PHENOMENON 4 — MATH LOAD -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Phenomenon 04 · Math Load Without Ground Truth</span></div>
+    <div class="kicker reveal">Phenomenon 04</div>
+    <h2 class="reveal-2">Cohort signature, <em>individual heterogeneity</em>.</h2>
+
+    <div class="body reveal-3">
+      <div class="phen-wide-fig">
+        <div class="figure" style="max-height: 36vh;">
+          <img src="Entrega1_assets/fig4a_forest_plot.png" alt="Figure 4A — per-feature cohort delta, math minus meditation" />
+          <div class="cap"><strong>Fig 4A</strong> — Per-feature cohort delta (math 3.1 − meditation 2.1), z-score units. <strong>Green</strong> = Klimesch up (frontal beta), <strong>red</strong> = Klimesch down (posterior alpha at TP9/TP10), <strong>orange</strong> = Hjortskov EDA. Bonferroni-corrected significance markers shown.</div>
+        </div>
+
+        <div class="below" style="display: grid; grid-template-columns: 1.4fr .9fr; gap: 30px;">
+          <div>
+            <p style="font-size: .9rem; color: var(--ink); line-height: 1.6;">The math task <strong>does</strong> produce a directional shift relative to meditation, but the pattern is <strong>selective, not global</strong>. Strongest result: posterior alpha drops at TP9/TP10 (theoretically predicted, statistically robust). Frontal beta increases at AF7/AF8 in the same direction. EDA rises in parallel — together more compatible with task engagement under load than with stress alone.</p>
+            <p style="font-size: .82rem; color: var(--ink-soft); margin-top: 12px;">However: the cohort-level effect <strong>does not translate into a clean individual-level mapping</strong>. Low- and high-focus subjects overlap heavily in the Klimesch quadrant (Fig 4B). The signal is real at the aggregate level — unprovable as productive engagement at the subject level without behavioral ground truth.</p>
+          </div>
+          <div class="figure" style="border-left: 3px solid var(--gold); padding: 10px 12px;">
+            <img src="Entrega1_assets/fig4b_klimesch_quadrant.png" alt="Figure 4B — Klimesch quadrant by self-reported focus group" style="max-height: 20vh; object-fit: contain;" />
+            <div class="cap"><strong>Fig 4B</strong> — Klimesch quadrant by self-reported focus group (median split). Low- and high-focus groups do not separate cleanly.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>12</strong> / 17</div>
+  </section>
+
+  <!-- 13. PHENOMENON 5 — WRITING TASKS -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Phenomenon 05 · Writing — Emotion vs Load</span></div>
+    <div class="kicker reveal">Phenomenon 05 · love · hate · anger</div>
+    <h2 class="reveal-2">Three prompts, <em>nearly identical signatures</em>.</h2>
+    <p class="lede reveal-3">Three writing prompts with emotionally distinct themes — but the same mechanical structure: retrieve a memory, hold it in working memory, produce text under time pressure.</p>
+
+    <div class="body reveal-4">
+      <div class="phen-wide-fig">
+        <div class="figure" style="max-height: 28vh;">
+          <img src="Entrega1_assets/fig5a_cohort_delta_heatmap.png" alt="Figure 5A — cohort-mean delta vs meditation baseline for love, hate, anger writing" />
+          <div class="cap"><strong>Fig 5A</strong> — Cohort-mean delta vs meditation baseline. EEG features (Delta–Gamma at TP9/AF7/AF8/TP10) plus EDA, BVP, Temperature. Green border = Friedman q &lt; 0.05; dashed amber = trend (raw p &lt; 0.05). EDA rises monotonically: love (+0.6) → hate (+0.9) → anger (+1.1).</div>
+        </div>
+
+        <div class="figure" style="max-height: 26vh;">
+          <img src="Entrega1_assets/fig5b_temporal_arc.png" alt="Figure 5B — within-task temporal arc for top-3 Friedman features" />
+          <div class="cap"><strong>Fig 5B</strong> — Within-task temporal arc (top-3 Friedman features): EDA, Alpha_TP10, Theta_TP9. EEG curves overlap substantially across tasks — no content-specific physiological regime emerges over the 45-second window.</div>
+        </div>
+
+        <div class="below" style="display: grid; grid-template-columns: 1.5fr .9fr; gap: 24px;">
+          <p style="font-size: .85rem; color: var(--ink); line-height: 1.55;">Most features look broadly similar across the three prompts. <strong>EDA is the standout differentiator</strong>, surviving the strongest threshold. EEG traces overlap. <span style="color: var(--gold); font-style: italic;">Critically</span>: the three tasks always occur in the same sequence, so any monotone change may reflect content — but may equally reflect adaptation, fatigue or cumulative arousal.</p>
+          <p style="font-size: .82rem; color: var(--ink-soft); border-left: 2px solid var(--gold); padding-left: 14px;">Safe conclusion: emotion-specific effects are difficult to isolate when embedded inside a concurrent task with stable cognitive load and fixed presentation order.</p>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>13</strong> / 17</div>
+  </section>
+
+  <!-- 14. METHODOLOGY -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 07 · Methodology</span></div>
+    <div class="kicker reveal">Three-stage analytical pipeline</div>
+    <h2 class="reveal-2">Unsupervised by design.</h2>
+    <p class="lede reveal-3">A supervised classifier is excluded — it would treat task labels as ground truth and presuppose the very label-to-state correspondence we are trying to test.</p>
+
+    <div class="body reveal-4">
+      <div class="pipeline">
+        <div class="stage">
+          <div class="sn">Stage 01</div>
+          <h4>Standardize &amp; window</h4>
+          <ul>
+            <li>Per-participant z-scores so analysis captures relative departures from each subject's baseline.</li>
+            <li>Task-aligned windows extracted around protocol sections.</li>
+            <li>EEG filtered by HeadBandOn = 1.</li>
+            <li>Facial coding restricted to Face_Detection = 1.</li>
+          </ul>
+        </div>
+        <div class="stage">
+          <div class="sn">Stage 02</div>
+          <h4>Test the candidate phenomena</h4>
+          <ul>
+            <li>Subject-level lagged cross-correlation profiles → Wilcoxon signed-rank vs lag 0.</li>
+            <li>Pre- vs post-onset EDA association as carry-over signal.</li>
+            <li>Per-subject ResMaskNet–SVM disagreement rates.</li>
+            <li>Dissociation index = 1 − |corr(self-report valence, facial valence proxy)|.</li>
+          </ul>
+        </div>
+        <div class="stage">
+          <div class="sn">Stage 03</div>
+          <h4>Joint interpretation</h4>
+          <ul>
+            <li>Phenomenon-specific results read jointly as evidence for / against discrete-state correspondence.</li>
+            <li>Cabrieto et al. (2017) change-point detection over multivariate streams without label access.</li>
+            <li>Task labels reserved exclusively for post-hoc evaluation.</li>
+            <li>Deliverable: empirical evidence on whether the boundary structure is psychologically real.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>14</strong> / 17</div>
+  </section>
+
+  <!-- 15. PRELIMINARY FINDINGS -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 08 · What we already know</span></div>
+    <div class="kicker reveal">From the NPFC-Test teaser</div>
+    <h2 class="reveal-2">Four numbers that <em>tilt</em> toward continuity.</h2>
+
+    <div class="body reveal-3">
+      <div class="findings">
+        <div class="finding">
+          <div>
+            <div class="fnum">+0.772<small>r</small></div>
+            <div class="flbl">EDA carry-over correlation</div>
+            <p>Across <strong>40 subjects</strong>, the 10-second pre-onset EDA level correlates +0.772 with the 30-second post-onset EDA peak. <strong>What the autonomic system is doing before a task begins strongly predicts what it continues to do after.</strong></p>
+          </div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--gold); letter-spacing: .15em; margin-top: 14px;">→ STRONG AUTONOMIC CARRY-OVER</div>
+        </div>
+
+        <div class="finding">
+          <div>
+            <div class="fnum">0.994<small>AR(1)</small></div>
+            <div class="flbl">EDA lag-1 autocorrelation</div>
+            <p>The autoregressive coefficient at lag 1 reaches 0.994 for EDA. Whether this is <strong>true physiological inertia</strong> or partly a sluggishness artifact of 1 Hz sampling cannot yet be disentangled — but the magnitude is consistent with strong continuity.</p>
+          </div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--green); letter-spacing: .15em; margin-top: 14px;">→ SIGNAL EVOLVES SMOOTHLY</div>
+        </div>
+
+        <div class="finding">
+          <div>
+            <div class="fnum">69.1<small>%</small></div>
+            <div class="flbl">Facial-model disagreement</div>
+            <p>Median per-subject disagreement between ResMaskNet and SVM on the dominant emotion label across detected-face frames. Reaches ~<strong>73% during writing and concentration-video tasks</strong> — the facial channel is structurally inconsistent across analytic approaches.</p>
+          </div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--burgundy); letter-spacing: .15em; margin-top: 14px;">→ FACE SIGNAL NOT ROBUST</div>
+        </div>
+
+        <div class="finding">
+          <div>
+            <div class="fnum">W = 244<small>p = 0.968</small></div>
+            <div class="flbl">Wilcoxon test for predicted lag</div>
+            <p>Tests whether EDA lags frontal alpha by the predicted 2–3 seconds across <strong>n = 38 subjects</strong>. Result: <strong>no evidence in the predicted direction</strong>. Modalities do not align in a stable, boundary-aligned sequence at transitions.</p>
+          </div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--navy); letter-spacing: .15em; margin-top: 14px;">→ NO CANONICAL LAG STRUCTURE</div>
+        </div>
+      </div>
+    </div>
+    <div class="slide-num"><strong>15</strong> / 17</div>
+  </section>
+
+  <!-- 16. CONTRIBUTION -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>Section 09 · Contribution</span></div>
+    <div class="kicker reveal">Why this study matters either way</div>
+
+    <div class="contribution">
+      <p class="lead reveal-2">The contribution holds <em>regardless</em> of what we find.</p>
+
+      <div class="either-or reveal-3">
+        <div>
+          <h4>If signals reorganize abruptly</h4>
+          <h5>The discrete-state assumption is empirically validated.</h5>
+          <p>Unsupervised change points align with the task schedule. We provide the first independent confirmation of the ground-truth assumption that supervised MMLA has relied on without testing — strengthening confidence in existing methods.</p>
+        </div>
+        <div>
+          <h4>If signals drift continuously</h4>
+          <h5>The block structure is a researcher-imposed grid.</h5>
+          <p>Naturalistic multi-task protocols without wash-out periods cannot support discreteness. Accuracy figures from supervised MMLA studies under similar conditions must be re-interpreted with considerably more care.</p>
+        </div>
+      </div>
+
+      <p class="reveal-4" style="margin-top: 4vh; font-family: 'Fraunces', Georgia, serif; font-size: 1.1rem; line-height: 1.45; color: var(--ink); font-style: italic; max-width: 60ch; border-top: 1px solid var(--line); padding-top: 24px;">Either way, the field gets something it currently does not have: empirical evidence about whether the boundary structure it builds its models on is real.</p>
+    </div>
+    <div class="slide-num"><strong>16</strong> / 17</div>
+  </section>
+
+  <!-- 17. REFERENCES -->
+  <section class="slide">
+    <div class="slide-meta"><span class="dot"></span><span>References</span></div>
+    <div class="kicker reveal">Bibliography</div>
+    <h2 class="reveal-2">Selected references.</h2>
+
+    <div class="body reveal-3" style="overflow: auto;">
+      <div class="refs">
+        <p><strong>Barrett, L. F.</strong> (2017). The theory of constructed emotion. <em>Social Cognitive and Affective Neuroscience</em>, 12(1), 1–23.</p>
+        <p><strong>Blikstein, P., &amp; Worsley, M.</strong> (2016). Multimodal learning analytics and education data mining. <em>Journal of Learning Analytics</em>, 3(2), 220–238.</p>
+        <p><strong>Boucsein, W.</strong> (2012). <em>Electrodermal activity</em> (2nd ed.). Springer.</p>
+        <p><strong>Cabrieto, J., Tuerlinckx, F., Kuppens, P., et al.</strong> (2017). Detecting correlation changes in multivariate time series. <em>Behavior Research Methods</em>, 49, 988–1005.</p>
+        <p><strong>Dawson, M. E., Schell, A. M., &amp; Filion, D. L.</strong> (2007). The electrodermal system. In <em>Handbook of psychophysiology</em> (3rd ed., pp. 159–181).</p>
+        <p><strong>Kreibig, S. D.</strong> (2010). Autonomic nervous system activity in emotion: A review. <em>Biological Psychology</em>, 84(3), 394–421.</p>
+        <p><strong>Kuppens, P., Allen, N. B., &amp; Sheeber, L. B.</strong> (2010). Emotional inertia and psychological maladjustment. <em>Psychological Science</em>, 21(7), 984–991.</p>
+        <p><strong>Morán-Mirabal, L. F., et al.</strong> (2025). NPFC-Test: A Multimodal Dataset from an Interactive Digital Assessment. <em>Data</em>, 10(7), 103.</p>
+        <p><strong>Mu, S., Cui, M., &amp; Huang, X.</strong> (2020). Multimodal data fusion in learning analytics: A systematic review. <em>Sensors</em>, 20(23), 6856.</p>
+        <p><strong>Pekrun, R.</strong> (2006). The control-value theory of achievement emotions. <em>Educational Psychology Review</em>, 18(4), 315–341.</p>
+        <p><strong>Sharma, K., &amp; Giannakos, M.</strong> (2020). Multimodal data capabilities for learning. <em>British Journal of Educational Technology</em>, 51(5), 1450–1484.</p>
+        <p><strong>Sweller, J.</strong> (1988). Cognitive load during problem solving: Effects on learning. <em>Cognitive Science</em>, 12(2), 257–285.</p>
+      </div>
+    </div>
+    <div class="slide-num"><strong>17</strong> / 17</div>
+  </section>
+
+</div>
+
+<nav class="controls">
+  <button id="prev" aria-label="Previous slide">←</button>
+  <span class="counter"><strong id="cur">01</strong> / <span id="tot">17</span></span>
+  <button id="next" aria-label="Next slide">→</button>
+</nav>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  const total = slides.length;
+  let i = 0;
+
+  const cur = document.getElementById('cur');
+  const tot = document.getElementById('tot');
+  const progress = document.getElementById('progress');
+  tot.textContent = String(total).padStart(2, '0');
+
+  // === Number counter animation ===
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+  function animateCount(el) {
+    if (el._animFrame) cancelAnimationFrame(el._animFrame);
+
+    // Cache the original HTML on first encounter
+    if (!el.dataset.numOrig) el.dataset.numOrig = el.innerHTML;
+    const html = el.dataset.numOrig;
+
+    const match = html.match(/^([+\-]?\d+(?:\.\d+)?)([\s\S]*)$/);
+    if (!match) return;
+
+    const numStr = match[1];
+    // Skip leading-zero integers like "01", "02" — those are sequence labels, not data
+    if (/^[+\-]?0\d/.test(numStr)) {
+      el.innerHTML = html;
+      return;
+    }
+
+    const target = parseFloat(numStr);
+    if (isNaN(target)) { el.innerHTML = html; return; }
+
+    const rest = match[2];
+    const decimals = (numStr.split('.')[1] || '').length;
+    const hasPlus = numStr.startsWith('+');
+    const duration = 1100;
+    const start = performance.now();
+
+    function format(v) {
+      let s = Math.abs(v).toFixed(decimals);
+      if (v < 0) s = '−' + s;
+      else if (hasPlus) s = '+' + s;
+      return s;
+    }
+
+    function tick(t) {
+      const progress = Math.min(1, (t - start) / duration);
+      const v = target * easeOutCubic(progress);
+      el.innerHTML = format(v) + rest;
+      if (progress < 1) {
+        el._animFrame = requestAnimationFrame(tick);
+      } else {
+        el.innerHTML = format(target) + rest;
+        el._animFrame = null;
+      }
+    }
+    el._animFrame = requestAnimationFrame(tick);
+  }
+
+  function animateNumbers(slide) {
+    slide.querySelectorAll('.num, .fnum, .knum').forEach(animateCount);
+  }
+
+  function show(n) {
+    i = Math.max(0, Math.min(total - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    cur.textContent = String(i + 1).padStart(2, '0');
+    progress.style.width = ((i + 1) / total * 100) + '%';
+    setTimeout(() => animateNumbers(slides[i]), 280);
+  }
+
+  document.getElementById('prev').addEventListener('click', () => show(i - 1));
+  document.getElementById('next').addEventListener('click', () => show(i + 1));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
+    else if (e.key === 'Home') { show(0); }
+    else if (e.key === 'End') { show(total - 1); }
+  });
+
+  let tx = null;
+  document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; });
+  document.addEventListener('touchend', e => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx;
+    if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+    tx = null;
+  });
+
+  show(0);
+</script>
+</body>
+</html>
