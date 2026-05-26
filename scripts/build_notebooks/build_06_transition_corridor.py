@@ -136,18 +136,30 @@ CORRIDORS = [
      "task_a": "2.1", "corridor": "2.2", "task_b": "3.1",
      "name_a": "meditation", "name_b": "math",
      "color_source": "#2b6cb0", "color_target": "#c0392b"},
-    {"label": "writing → meditation",
-     "task_a": "7.4", "corridor": "7.5", "task_b": "8.1",
-     "name_a": "writing", "name_b": "meditation",
-     "color_source": "#c0392b", "color_target": "#2b6cb0"},
+    {"label": "math → auditory",
+     "task_a": "3.1", "corridor": "3.2", "task_b": "4.1",
+     "name_a": "math", "name_b": "auditory",
+     "color_source": "#c0392b", "color_target": "#f39c12"},
+    {"label": "auditory → concentration video",
+     "task_a": "4.1", "corridor": "4.2", "task_b": "5.1",
+     "name_a": "auditory", "name_b": "concentration video",
+     "color_source": "#f39c12", "color_target": "#16a085"},
+    {"label": "concentration video → emotional video",
+     "task_a": "5.4", "corridor": "5.5", "task_b": "6.1",
+     "name_a": "concentration video", "name_b": "emotional video",
+     "color_source": "#16a085", "color_target": "#8e44ad"},
     {"label": "emotional video → writing",
      "task_a": "6.1", "corridor": "6.2", "task_b": "7.1",
      "name_a": "emotional video", "name_b": "writing",
      "color_source": "#8e44ad", "color_target": "#27ae60"},
+    {"label": "writing → meditation",
+     "task_a": "7.4", "corridor": "7.5", "task_b": "8.1",
+     "name_a": "writing", "name_b": "meditation",
+     "color_source": "#27ae60", "color_target": "#2b6cb0"},
 ]
 print(f"Corridors defined: {len(CORRIDORS)}")
 for c in CORRIDORS:
-    print(f"  {c['label']:30s}  {c['task_a']} -> [{c['corridor']}] -> {c['task_b']}")
+    print(f"  {c['label']:40s}  {c['task_a']} -> [{c['corridor']}] -> {c['task_b']}")
 """),
     ("md", """\
 ## 3. Compute adaptation curves
@@ -324,8 +336,11 @@ PHASE_LABELS = {
 }
 
 plt.rcParams['figure.constrained_layout.use'] = False
-fig, axes = plt.subplots(3, 1, figsize=(14, 12), sharex=False)
-fig.subplots_adjust(hspace=0.45, left=0.08, right=0.95, top=0.92, bottom=0.07)
+n_panels = len(CORRIDORS)
+fig, axes = plt.subplots(n_panels, 1, figsize=(14, 4 * n_panels), sharex=False)
+fig.subplots_adjust(hspace=0.45, left=0.08, right=0.95, top=0.95, bottom=0.04)
+if n_panels == 1:
+    axes = [axes]
 
 for ax, corr in zip(axes, CORRIDORS):
     label = corr["label"]
@@ -422,21 +437,21 @@ plt.show()
 print(f"Saved to {FIGURES_DIR / 'F6_transition_corridor.png'}")
 """),
     ("md", """\
-## 7. Band-decomposed view (Pair 1: meditation → math)
+## 7. Band-decomposed view — all corridor transitions
 
-Which parts of the brain reconfigure fastest? We decompose the full
-state vector into individual frequency bands and plot them on a **single
-normalised axis** (0% = fully arrived at math state, 100% = as far as it
-gets during meditation). This makes it visually obvious which signal
-leads the transition.
+Which parts of the brain reconfigure fastest in each transition? For
+every corridor we decompose the 23-d state vector into four signal
+groups and plot normalised distance to the *target* reference
+(0% = arrived, 100% = farthest). Steep drops indicate fast
+reconfiguration in that frequency band.
 
-Expected order from the literature:
-1. **Alpha** (posterior) — fastest to suppress under cognitive load (~2–5 s)
-2. **Beta/Theta** (frontal) — executive/working-memory recruitment (~5–15 s)
-3. **EDA** (autonomic) — slowest physiological response (~10–20 s)
+Signal groups:
+- **Alpha posterior (TP9/TP10)** — posterior alpha power
+- **Beta frontal (AF7/AF8)** — frontal beta
+- **Theta frontal (AF7/AF8)** — frontal theta (working memory proxy)
+- **EDA (skin conductance)** — autonomic arousal (slowest expected)
 """),
     ("code", """\
-# Band subsets for decomposition
 BAND_GROUPS = {
     'Alpha posterior (TP9/TP10)': [f'Alpha_{ch}_z' for ch in ['TP9', 'TP10']],
     'Beta frontal (AF7/AF8)':    [f'Beta_{ch}_z' for ch in ['AF7', 'AF8']],
@@ -450,96 +465,116 @@ BAND_COLORS = {
     'EDA (skin conductance)':    '#f39c12',
 }
 
-# Compute per-band adaptation curves for Pair 1
-corr1 = CORRIDORS[0]
-band_curves = {}
-for band_name, band_feats in BAND_GROUPS.items():
-    available = [f for f in band_feats if f in df.columns]
-    if not available:
-        continue
-    hb_col = None if 'EDA' in band_name else "HeadBandOn"
-    bc = adaptation_curve(
-        df, available,
-        task_a=corr1["task_a"],
-        task_b=corr1["task_b"],
-        corridor_task=corr1["corridor"],
-        window_s=30.0,
-        rolling_s=5.0,
-        reference_tail_s=10.0,
-        headband_col=hb_col,
+all_band_curves = {}
+for corr in CORRIDORS:
+    label = corr["label"]
+    band_curves = {}
+    for band_name, band_feats in BAND_GROUPS.items():
+        available = [f for f in band_feats if f in df.columns]
+        if not available:
+            continue
+        hb_col = None if 'EDA' in band_name else "HeadBandOn"
+        bc = adaptation_curve(
+            df, available,
+            task_a=corr["task_a"],
+            task_b=corr["task_b"],
+            corridor_task=corr["corridor"],
+            window_s=30.0,
+            rolling_s=5.0,
+            reference_tail_s=10.0,
+            headband_col=hb_col,
+        )
+        band_curves[band_name] = bc
+    all_band_curves[label] = band_curves
+    n_sub = max(
+        (bc['Subject_ID'].nunique() for bc in band_curves.values() if not bc.empty),
+        default=0,
     )
-    band_curves[band_name] = bc
-    print(f"{band_name:35s}  subjects={bc['Subject_ID'].nunique() if not bc.empty else 0}")
+    print(f"{label:40s}  subjects={n_sub}  bands={len(band_curves)}")
 """),
     ("code", """\
-fig, ax = plt.subplots(figsize=(12, 6))
+n_corr = len(CORRIDORS)
+fig, axes = plt.subplots(n_corr, 1, figsize=(14, 5 * n_corr), sharex=False)
+fig.subplots_adjust(hspace=0.40, left=0.09, right=0.95, top=0.96, bottom=0.03)
+if n_corr == 1:
+    axes = [axes]
 
-# Task-phase background shading (same as F6)
-corridor_data_p1 = all_curves[corr1['label']]
-if not corridor_data_p1.empty:
-    corr_phase = corridor_data_p1[corridor_data_p1['phase'] == 'corridor']
-    corridor_start_p1 = corr_phase['t_relative'].min() if not corr_phase.empty else -25
-else:
-    corridor_start_p1 = -25
+for ax, corr in zip(axes, CORRIDORS):
+    label = corr["label"]
+    band_curves = all_band_curves[label]
 
-ax.axvspan(-60, corridor_start_p1, color='#d6eaf8', alpha=0.45, zorder=0)
-ax.axvspan(corridor_start_p1, 0, color='#fef9e7', alpha=0.45, zorder=0)
-ax.axvspan(0, 30, color='#fadbd8', alpha=0.45, zorder=0)
+    # Background shading
+    ref_curves = all_curves.get(label)
+    if ref_curves is not None and not ref_curves.empty:
+        corr_phase = ref_curves[ref_curves['phase'] == 'corridor']
+        corridor_start = corr_phase['t_relative'].min() if not corr_phase.empty else -25
+    else:
+        corridor_start = -25
 
-# Phase labels
-ax.text((-60 + corridor_start_p1) / 2, 0.97, 'meditation',
-        transform=ax.get_xaxis_transform(), ha='center', va='top',
-        fontsize=10, fontstyle='italic', color='#2c3e50')
-ax.text((corridor_start_p1 + 0) / 2, 0.97, 'self-report',
-        transform=ax.get_xaxis_transform(), ha='center', va='top',
-        fontsize=10, fontstyle='italic', color='#7d6608')
-ax.text(15, 0.97, 'math',
-        transform=ax.get_xaxis_transform(), ha='center', va='top',
-        fontsize=10, fontstyle='italic', color='#922b21')
+    ax.axvspan(-60, corridor_start, color=PHASE_COLORS['source'], alpha=0.45, zorder=0)
+    ax.axvspan(corridor_start, 0, color=PHASE_COLORS['corridor'], alpha=0.45, zorder=0)
+    ax.axvspan(0, 30, color=PHASE_COLORS['target'], alpha=0.45, zorder=0)
 
-# Plot each band normalised to 0-100%
-for band_name, bc in band_curves.items():
-    if bc.empty:
-        continue
-    bc = bc.copy()
-    bc['t_bin'] = bc['t_relative'].round(0).astype(int)
-    agg = bc.groupby('t_bin').agg(
-        d_target_mean=('distance_to_target', 'mean'),
-        d_target_sem=('distance_to_target', 'sem'),
-        n=('distance_to_target', 'count'),
-    ).reset_index()
-    agg = agg[agg['n'] >= 5]
-    t = agg['t_bin'].to_numpy()
-    d = agg['d_target_mean'].to_numpy()
-    sem = agg['d_target_sem'].to_numpy()
+    ax.text((-60 + corridor_start) / 2, 0.97, corr['name_a'],
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=9, fontstyle='italic', color='#2c3e50')
+    ax.text((corridor_start + 0) / 2, 0.97, 'self-report',
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=9, fontstyle='italic', color='#7d6608')
+    ax.text(15, 0.97, corr['name_b'],
+            transform=ax.get_xaxis_transform(), ha='center', va='top',
+            fontsize=9, fontstyle='italic', color='#922b21')
 
-    # Normalise: 100% = max distance (farthest from math), 0% = min (arrived)
-    d_max, d_min = d.max(), d.min()
-    if d_max - d_min < 1e-9:
-        continue
-    d_norm = 100 * (d - d_min) / (d_max - d_min)
-    sem_norm = 100 * sem / (d_max - d_min)
+    any_plotted = False
+    for band_name, bc in band_curves.items():
+        if bc.empty:
+            continue
+        bc = bc.copy()
+        bc['t_bin'] = bc['t_relative'].round(0).astype(int)
+        agg = bc.groupby('t_bin').agg(
+            d_target_mean=('distance_to_target', 'mean'),
+            d_target_sem=('distance_to_target', 'sem'),
+            n=('distance_to_target', 'count'),
+        ).reset_index()
+        agg = agg[agg['n'] >= 5]
+        if agg.empty:
+            continue
+        t = agg['t_bin'].to_numpy()
+        d = agg['d_target_mean'].to_numpy()
+        sem = agg['d_target_sem'].to_numpy()
 
-    color = BAND_COLORS[band_name]
-    ax.plot(t, d_norm, color=color, lw=2.5, label=band_name)
-    ax.fill_between(t, d_norm - sem_norm, d_norm + sem_norm,
-                    color=color, alpha=0.12)
+        d_max, d_min = d.max(), d.min()
+        if d_max - d_min < 1e-9:
+            continue
+        d_norm = 100 * (d - d_min) / (d_max - d_min)
+        sem_norm = 100 * sem / (d_max - d_min)
 
-# Reference lines
-ax.axvline(0, color='0.2', ls='--', lw=1.3)
-ax.axvline(corridor_start_p1, color='0.4', ls=':', lw=1.0)
-ax.axhline(0, color='0.5', ls='-', lw=0.6, alpha=0.5)
+        color = BAND_COLORS[band_name]
+        ax.plot(t, d_norm, color=color, lw=2.5, label=band_name)
+        ax.fill_between(t, d_norm - sem_norm, d_norm + sem_norm,
+                        color=color, alpha=0.12)
+        any_plotted = True
 
-ax.set_xlabel('Time relative to math onset (seconds)', fontsize=11)
-ax.set_ylabel('How far from the "math" brain state\\n(0% = arrived, 100% = farthest)', fontsize=11)
-ax.set_ylim(-5, 105)
-ax.legend(loc='upper right', fontsize=10, framealpha=0.9)
-ax.set_title('Which signals reconfigure fastest? (meditation → math)',
-             fontweight='bold', fontsize=12, loc='left')
+    ax.axvline(0, color='0.2', ls='--', lw=1.3)
+    ax.axvline(corridor_start, color='0.4', ls=':', lw=1.0)
+    ax.axhline(0, color='0.5', ls='-', lw=0.6, alpha=0.5)
 
-save_figure(fig, FIGURES_DIR / 'F6b_band_decomposed_meditation_to_math.png')
+    ax.set_ylim(-5, 105)
+    ax.set_ylabel('Distance to target\\n(0%=arrived, 100%=farthest)')
+    ax.set_title(f'{label}', fontweight='bold', loc='left', fontsize=12)
+    if any_plotted:
+        ax.legend(loc='upper right', fontsize=9, framealpha=0.9)
+    else:
+        ax.text(0.5, 0.5, 'no data', transform=ax.transAxes,
+                ha='center', va='center', fontsize=14, color='0.6')
+
+axes[-1].set_xlabel('Time relative to target-task onset (seconds)')
+fig.suptitle('F6b — Band-decomposed reconfiguration across all corridor transitions',
+             fontsize=13, fontweight='bold')
+
+save_figure(fig, FIGURES_DIR / 'F6b_band_decomposed_all_corridors.png')
 plt.show()
-print("Steeper drop = faster reconfiguration toward math state")
+print(f"Saved {n_corr}-panel band decomposition")
 """),
     ("md", """\
 ## 8. Summary and interpretation
